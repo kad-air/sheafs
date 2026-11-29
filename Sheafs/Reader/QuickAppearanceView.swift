@@ -94,7 +94,32 @@ struct QuickAppearanceView: View {
             Chip(title: "Indent", systemImage: "increase.indent", isOn: Binding(
                 get: { settings.paragraphStyle == .indented },
                 set: { settings.paragraphStyle = $0 ? .indented : .spaced }))
+            orientationMenu
         }
+    }
+
+    /// The rotation lock: Follow Device, Portrait or Landscape (`ReaderOrientation`), filled with the
+    /// tint while the reader is held one way, like the toggles beside it.
+    private var orientationMenu: some View {
+        @Bindable var settings = settings
+        let held = settings.orientation != .device
+        return Menu {
+            Picker("Orientation", selection: $settings.orientation) {
+                ForEach(ReaderOrientation.allCases) { choice in
+                    Label(choice.title, systemImage: choice.systemImage).tag(choice)
+                }
+            }
+        } label: {
+            Image(systemName: "lock.rotation")
+                .font(.footnote.weight(.medium))
+                .frame(width: 44, height: 40)
+                .foregroundStyle(held ? Color.white : .primary)
+                .background(held ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Orientation")
+        .accessibilityValue(settings.orientation.title)
     }
 
     /// Opens the margins page: Side margins, Top and bottom margins, and Gutter over a spread.

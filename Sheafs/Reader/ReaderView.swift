@@ -63,8 +63,12 @@ struct ReaderView: View {
     /// scrolled to the margins (screenshots).
     @State private var appearanceOnMargins = false
     @State private var geometry = SteadyPageGeometry()
-    @State private var regions: WindowRegions?
-    @State private var orientation: UIInterfaceOrientation = .unknown
+    /// The scene's fold and interface orientation as the reader's own readers see them.
+    @State private var windowRegions: WindowRegions?
+    @State private var sceneOrientation: UIInterfaceOrientation = .unknown
+    /// Set while the reader is drawn turned (`HeldOrientationView`): then its fold and orientation are
+    /// the turned layout's, not the scene's.
+    @Environment(\.heldOrientation) private var held
     @State private var footnote: Footnote?
     @State private var editingAnnotation: Annotation?
     /// A UIKit sheet the pager put up (the share sheet, Look Up): SwiftUI can't see it, and the
@@ -118,6 +122,13 @@ struct ReaderView: View {
     /// The scheme the reader runs in (`ReaderPalette.colorScheme`).
     private var colorScheme: ColorScheme { palette.colorScheme }
     private var palette: ReaderPalette { settings.palette(system: deviceScheme) }
+    /// The fold in the reader's coordinates: the scene's, or the turned layout's (`held`).
+    private var regions: WindowRegions? {
+        guard let held else { return windowRegions }
+        return windowRegions.map { _ in WindowRegions(division: held.division, divisionIsActive: held.divisionIsActive) }
+    }
+    /// The orientation the reader lays itself out for (`CoverCamera`, `ImageViewer`).
+    private var orientation: UIInterfaceOrientation { held?.interface ?? sceneOrientation }
     private var style: TypesetStyle { settings.typesetStyle(system: deviceScheme, language: book.language) }
 
     var body: some View {
@@ -283,12 +294,14 @@ struct ReaderView: View {
         // window coordinates (the size plus the insets). The fold comes from the full-window reader
         // in the background (`WindowRegions`); the cover camera is a known spot (`CoverCamera`).
         GeometryReader { proxy in
-            let insets = proxy.safeAreaInsets
-            let full = PageLayout.windowSize(content: proxy.size, insets: insets, scale: displayScale)
+            // Turned (`held`): the turned window and ITS insets; the proxy's are UIKit's unturned sum.
+            let insets = held?.safeArea ?? proxy.safeAreaInsets
+            let full = held?.size ?? PageLayout.windowSize(content: proxy.size, insets: insets, scale: displayScale)
             // For the log: the sum as it comes, which the bars' insets can leave an ulp off the window.
-            let unsnapped = CGSize(width: proxy.size.width + insets.leading + insets.trailing,
-                                   height: proxy.size.height + insets.top + insets.bottom)
-            let shift = CGPoint(x: insets.leading, y: insets.top)
+            let unsnapped = CGSize(width: proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing,
+                                   height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
+            // Back to the window's origin: by the insets the proxy really sits in.
+            let shift = CGPoint(x: proxy.safeAreaInsets.leading, y: proxy.safeAreaInsets.top)
             if let regions {
                 // Both displays read full width under the bars' strip; the bars overlay on tap.
                 let fresh = PageLayout.Input(size: full, safeArea: insets, division: regions.division,
@@ -402,8 +415,8 @@ struct ReaderView: View {
         .background {
             GeometryReader { window in
                 let fresh = WindowRegions(proxy: window)
-                Color.clear.onChange(of: fresh, initial: true) { _, new in regions = new }
-                InterfaceOrientationReader { orientation = $0 }
+                Color.clear.onChange(of: fresh, initial: true) { _, new in windowRegions = new }
+                InterfaceOrientationReader { sceneOrientation = $0 }
             }
             .ignoresSafeArea()
         }
@@ -626,7 +639,9 @@ struct ReaderView: View {
                 chromeVisible = false
                 showQuickAppearance = false
                 showAsk = false
-                viewedImage = ViewedImage(image: image, alt: alt, source: tap.source, pageFrame: tap.pageFrame)
+                // The pager reports the page in the WINDOW; turned, the reader's coordinates differ.
+                let pageFrame = held.map { $0.rect(fromWindow: tap.pageFrame) } ?? tap.pageFrame
+                viewedImage = ViewedImage(image: image, alt: alt, source: tap.source, pageFrame: pageFrame)
             }
         }
     }
@@ -1057,6 +1072,16 @@ struct ReaderView: View {
                 try? await Task.sleep(for: .seconds(5))
                 print("[theme] launch argument switches the theme to \(theme)")
                 settings.theme = theme
+            }
+        }
+        // `-SheafsOrientationSwitch <device|portrait|landscape>`: the same 5 s later, as picking it in
+        // the appearance controls would (`scripts/check-orientation`: the reader turns at once).
+        if let raw = UserDefaults.standard.string(forKey: "SheafsOrientationSwitch"),
+           let choice = ReaderOrientation(rawValue: raw) {
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                print("[orientation] launch argument switches the orientation to \(choice.rawValue)")
+                settings.orientation = choice
             }
         }
         switch UserDefaults.standard.string(forKey: "SheafsAppearance") {

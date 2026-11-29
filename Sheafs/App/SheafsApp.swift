@@ -3,6 +3,8 @@ import SwiftData
 
 @main
 struct SheafsApp: App {
+    /// Only to give the window scene `SceneDelegate`, which holds the reader's orientation.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var library: LibraryStore
     @State private var settings = ReaderSettings()
     @State private var navigation: AppNavigation

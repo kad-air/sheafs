@@ -86,6 +86,16 @@ scripts/check-ask-keyboard        # end to end on a simulator (SIM="iPhone Duo";
                                   #   page heights, the spread/cover page is the reference's pixels, text
                                   #   below the keyboard's old top after folding and unfolding
                                   #   (OUT=/tmp/sheafs-ask-keyboard); NO_BUILD=1
+scripts/check-orientation         # end to end, the Duo simulator THEN an iPhone one (SIM_PHONE="iPhone 17"),
+                                  #   one booted at a time (the Duo goes down before the iPhone boots; turns
+                                  #   wait for their console line, re-sent if lost under load): the Orientation
+                                  #   setting. Duo: Follow Device turns (control); Portrait held sideways
+                                  #   both ways = the upright spread turned (same pages, `[folio]`, the
+                                  #   system's own spread fold), Landscape held upright = the tall page
+                                  #   turned, the cover's SCENE turns, switching while open turns the
+                                  #   reader. iPhone: Portrait held stays portrait, Landscape held turns
+                                  #   the scene. Text across vs down the screenshot is read off its ink's
+                                  #   row/column bands (OUT=/tmp/sheafs-orientation); NO_BUILD=1
 scripts/check-volume-device       # on the PHONE (unlocked; DEVICE=<udid>, BOOK=<title>, APP=<built .app> or
                                   #   ASC_KEY_* to build): probes the volume one step at a time like presses
                                   #   and asserts each read, turned the right way (landed location) and was
@@ -149,7 +159,9 @@ the first containing it) or to the paragraph at that fraction of the book that f
 sheet once the book is ready; `margins` opens the panel on its margins page, `full-margins` the sheet
 scrolled to its Margins section.
 `-SheafsThemeSwitch paper|sepia|night|system` (with `-SheafsOpen`) switches the theme 5 s after the
-book is ready, as tapping its swatch would.
+book is ready, as tapping its swatch would; `-SheafsOrientationSwitch device|portrait|landscape` the
+same for the Orientation setting (`[orientation]` lines on stdout and in the unified log, category
+`orientation`: the scene's moves, the mask UIKit was given, and `reader laid out as X turned N°`).
 `-SheafsSearch <text> [-SheafsSearchPick <n> [-SheafsSearchBack YES]]` (with `-SheafsOpen`) opens the
 search sheet with `text` searched; with a pick it then takes the n-th result (1-based) as a tap would:
 the jump and the painted hits, no taps needed (`[search] …` lines on stdout); with Back it then taps
@@ -539,6 +551,37 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     really installed (a missing one falls back to the system font without a word) and records
     which have small caps. Blockquotes are NOT italicised by the typesetter (letters and epigraphs
     are blockquotes; the book's markup and stylesheet say what in them is italic).
+  - `Reader/OrientationLock.swift` — the reader's ORIENTATION (`ReaderSettings.orientation`: Follow
+    Device (default; settings from before have no key and get it, so does an unknown value), Portrait,
+    Landscape; the detailed sheet's Orientation section (so Settings too) and the quick panel's
+    `lock.rotation` menu). Only while a book is open (`HeldOrientationView` wraps the reader's
+    full-screen cover in `RootView`): the library, catalogs and Settings are lists that suit any
+    orientation, and where the system won't hold the scene only the reader can turn itself.
+    Portrait/Landscape are how the DEVICE is held: on the Duo's inner display Portrait is the spread
+    (interface landscape) and Landscape the tall page or tabletop (interface portrait), so one choice
+    keeps the text the same way up on the hardware through a fold. Two layers: (1) the SCENE:
+    `SceneDelegate` (given to SwiftUI's scene by `AppDelegate`, `@UIApplicationDelegateAdaptor`)
+    answers the choice's mask and every controller is told to re-read it; iPhone and the Duo's COVER
+    display turn into it and hold (bars, sheets, keyboard too). 🔴 iPadOS 27 full screen and the Duo's
+    INNER display (simulators) IGNORE the mask and turn with the device; `requestGeometryUpdate` is
+    refused there ("windowing mode") and races the mask on iPhone/cover (refused, then the scene turns
+    anyway), so it isn't used; `prefersInterfaceOrientationLocked` is never asked anywhere. (2) the
+    READER: where the scene stands outside the choice anyway (it turned outside the mask, or didn't
+    turn in 0.8 s: `OrientationLock.declined`, per display kind), `HeldOrientation.resolve` lays the
+    reader out for the chosen orientation (the side it last stood on, else upright) at the window's
+    size with its sides swapped, and `HeldOrientationView` draws it `turns` quarter turns round
+    (`rotationEffect`), with the fold turned into its coordinates (`rect(fromWindow:)`: exactly where
+    the system reports it in that orientation) through the `heldOrientation` environment value, which
+    `ReaderView` prefers to its own `WindowRegions`/`InterfaceOrientationReader` (also the image
+    viewer's page frame, which the pager reports in the window). 🔴 Its safe area is the window's
+    BOTTOM inset only (the home indicator), on the edge it lands on and at the reader's own bottom:
+    inside the turned frame UIKit sums the window's insets unturned, and turning all of them brought in
+    the system's bar strip (84/82 pt) the reader never sees with its bars hidden. The status bar,
+    sheets, menus and keyboard stay the system's and follow the device; Ask's keyboard over a turned
+    reader is not handled. An iPad window that doesn't fill the screen follows the device. 🔴 The
+    SAME views whether turned or not (only modifier values change), or turning would reset the reader.
+    `OrientationTests` (the turned fold, pages and cover camera against the simulator's own reports),
+    `scripts/check-orientation`.
   - `Reader/Ask/` — Ask About the Book (setting `askEnabled`, off by default; Settings → Ask About
     the Book): questions on plot and characters answered by Apple's on-device model (Foundation
     Models, Apple Intelligence devices only; `AskEngine.availability`) from the text up to the END
@@ -942,7 +985,8 @@ the text around (Live Activities pushed the inner spread down). The hole is a 37
 the 466 × 678 pt cover window, as the device reported it; it turns with the window scene's
 interface orientation (`InterfaceOrientationReader`): hinge down (the hinge is the cover's right edge
 in portrait; interface `.landscapeRight`) puts it at the TOP LEFT, hinge up at the bottom right, where
-it widens the folio band instead. The simulator does not rotate the cover display's UI, so landscape
+it widens the folio band instead. The simulator does not rotate the cover display's UI with the device (it
+does turn it into an app's mask: Orientation Landscape, `scripts/check-orientation`), so landscape
 can only be checked on the phone (`[layout] … camera=… orientation=…`); a window of that size without a fold is the
 cover display. The text starts 2 pt below the hole (Books runs right up to it), and the running head
 (`PageView.headFrame`) narrows symmetrically to stay clear of it. Don't bring occlusions back.
@@ -1063,7 +1107,9 @@ come out exact, so it never reproduced there): not confirmed on the phone yet, w
   (the macro types the literal arithmetic alone, as `Int`; the same for `Double` vs `CGFloat`).
   Give the right side a type (`CGFloat(951 - 40)`, `Double(PageLayout.headerHeight)`).
 - 🔴 Rotating the Duo simulator: `xcrun devicectl device orientation set` prints success and changes
-  NOTHING (Safari on the cover stays portrait), and Xcode 27 has no Simulator.app. `hinge
+  NOTHING (Safari on the cover stays portrait), and Xcode 27 has no Simulator.app. On an iPHONE
+  simulator it is the other way round: `devicectl … orientation set --device <udid> ll` turns it and
+  `hinge orient` does nothing (locationd never logs it). On the Duo, `hinge
   orient` works: it posts Device Hub's `orientation-picker-control` HID event (next to the hinge
   slider's), which the simulator's `locationd` turns into the device pose SpringBoard rotates by
   (`log show … 'process == "locationd"'` says "Orientation set to: …"). Test rotation with an app

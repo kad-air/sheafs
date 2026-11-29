@@ -304,6 +304,11 @@ struct WindowRegions: Equatable {
     var division: CGRect?
     var divisionIsActive: Bool
 
+    init(division: CGRect?, divisionIsActive: Bool) {
+        self.division = division
+        self.divisionIsActive = divisionIsActive
+    }
+
     init(proxy: GeometryProxy) {
         let origin = proxy.frame(in: .global).origin
         func inWindow(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: origin.x, dy: origin.y) }

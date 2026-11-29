@@ -87,6 +87,42 @@ enum PageTurnStyle: String, CaseIterable, Codable, Identifiable {
     var title: String { self == .flip ? "Flip" : "Slide" }
 }
 
+/// Which way the reader stands (`OrientationLock`): with the device, as it always did, or held in
+/// portrait or in landscape however the device is turned, only while a book is open. Portrait and
+/// Landscape are the device's (how it is held), not the screen's shape: on the iPhone Duo's inner
+/// display Portrait is the open book, two pages side by side, and Landscape the display turned
+/// tall, one page or the tabletop.
+enum ReaderOrientation: String, CaseIterable, Codable, Identifiable {
+    case device, portrait, landscape
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .device: "Follow Device"
+        case .portrait: "Portrait"
+        case .landscape: "Landscape"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .device: "rectangle.portrait.rotate"
+        case .portrait: "rectangle.portrait"
+        case .landscape: "rectangle"
+        }
+    }
+
+    /// The appearance sheet's footer for this choice.
+    var footnote: String {
+        switch self {
+        case .device: "While a book is open, the pages turn with the device."
+        case .portrait: "While a book is open, the pages stay as they are with the device upright, however it is turned "
+            + "(on iPhone Duo's inner display: the open book). On iPad and iPhone Duo menus and sheets still turn."
+        case .landscape: "While a book is open, the pages stay as they are with the device on its side, however it is "
+            + "turned (on iPhone Duo's inner display: one tall page). On iPad and iPhone Duo menus and sheets still turn."
+        }
+    }
+}
+
 /// User preferences for the reading surface, persisted in UserDefaults.
 @Observable
 final class ReaderSettings {
@@ -119,6 +155,8 @@ final class ReaderSettings {
     /// far (`AskModel`). Off by default: it needs Apple Intelligence and summarises chapters in
     /// the background while a book is open.
     var askEnabled: Bool { didSet { save() } }
+    /// Held in portrait or landscape while a book is open, else with the device (`OrientationLock`).
+    var orientation: ReaderOrientation { didSet { save() } }
 
     private static let key = "reader.settings.v1"
 
@@ -151,6 +189,9 @@ final class ReaderSettings {
         var sideMargin: Double?
         var gutter: Double?
         var verticalMargin: Double?
+        /// `ReaderOrientation.rawValue`. A String, not the enum, for the same reason as
+        /// `screenAwakeMinutes`: a value a later build adds must not fail the whole decode here.
+        var orientation: String?
     }
 
     init() {
@@ -175,6 +216,7 @@ final class ReaderSettings {
         pageTurn = stored.pageTurn ?? .flip
         volumeButtonsTurn = stored.volumeButtonsTurn ?? false
         askEnabled = stored.askEnabled ?? false
+        orientation = Self.orientation(stored.orientation)
         print("[theme] settings loaded: theme \(theme), Automatic = \(lightTheme) in Light, \(darkTheme) in Dark")
         if stored.sideMargin == nil || stored.gutter == nil || stored.verticalMargin == nil {
             // Once: from now on the three keys are saved and the old one is ignored.
@@ -191,7 +233,8 @@ final class ReaderSettings {
                             pageTurn: pageTurn, volumeButtonsTurn: volumeButtonsTurn,
                             lightTheme: lightTheme, darkTheme: darkTheme, askEnabled: askEnabled,
                             screenAwakeMinutes: screenAwake.rawValue,
-                            sideMargin: sideMargin, gutter: gutter, verticalMargin: verticalMargin)
+                            sideMargin: sideMargin, gutter: gutter, verticalMargin: verticalMargin,
+                            orientation: orientation.rawValue)
         if let data = try? JSONEncoder().encode(stored) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
@@ -202,6 +245,12 @@ final class ReaderSettings {
     static func screenAwake(minutes: Int?, keepScreenAwake: Bool) -> ScreenAwakeWindow {
         if let minutes, let window = ScreenAwakeWindow(rawValue: minutes) { return window }
         return keepScreenAwake ? .standard : .off
+    }
+
+    /// The stored orientation; missing (settings from before the setting) or unknown (a later
+    /// build's) follows the device, as the reader always did.
+    static func orientation(_ stored: String?) -> ReaderOrientation {
+        stored.flatMap(ReaderOrientation.init(rawValue:)) ?? .device
     }
 
     /// The three margins as saved, else (settings saved while there was ONE margin) what that one
