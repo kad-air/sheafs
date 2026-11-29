@@ -95,6 +95,17 @@ struct AppearanceView: View {
                     }
                 }
                 .id("margins")
+                Section {
+                    Picker("Orientation", selection: $settings.orientation) {
+                        ForEach(ReaderOrientation.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Orientation")
+                } footer: {
+                    Text(settings.orientation.footnote)
+                }
+                .id("orientation")
                 Section("Paragraphs") {
                     Picker("Style", selection: $settings.paragraphStyle) {
                         ForEach(ParagraphStyleChoice.allCases) { Text($0.title).tag($0) }

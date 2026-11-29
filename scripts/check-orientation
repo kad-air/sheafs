@@ -1,0 +1,429 @@
+#!/usr/bin/env bash
+# End-to-end check of the reader's Orientation setting (Follow Device / Portrait / Landscape),
+# on the iPhone Duo simulator, then an iPhone simulator: ONE simulator at a time (the Duo is shut
+# down before the iPhone boots, whoever booted it; the iPhone after, if this script booted it). Each
+# turn waits for its own console line (re-sent twice if none comes in 20 s: the simulator lost some
+# under load). Read off the console lines and the screenshots' pixels (whether the text's lines
+# run ACROSS the image or DOWN it, from the ink's row and column bands):
+# iPhone Duo (turned with `hinge orient`, folded with `hinge`); the inner display ignores the
+# scene's mask, so there the READER turns its own layout:
+#   1. control, Follow Device: the spread upright; the device turned sideways, the reader IS one
+#      tall page, text across (the turn reaches the app, so the held runs below can fail);
+#   2. Portrait held, inner display, the device turned sideways both ways: the scene stands
+#      portrait (screenshot 2007×2853) and the reader is the spread, turned: `[layout]` 951×669
+#      with the fold the SYSTEM reported for the upright spread in run 1, the same pages and
+#      `[folio]` pages as upright, text DOWN the image;
+#   3. Landscape held, inner display upright: the reader is one tall page, turned: `[layout]`
+#      669×951 with the fold the system reported sideways in run 1, text down the image;
+#   4. Landscape held, cover display, device upright: the SCENE turns (the cover honours the
+#      mask): screenshot 2034×1398, text across, the reader never turns itself;
+#   5. live: Follow Device on the spread, `-SheafsOrientationSwitch landscape` 5 s in: the reader
+#      turns while open (text down the image, one tall page) at the same place;
+# iPhone (SIM_PHONE; turned with `devicectl device orientation set`); the scene holds:
+#   6. control, Follow Device: turned to landscape the screenshot is landscape;
+#   7. Portrait held, the device turned both ways: the screenshot stays portrait, text across,
+#      the `[layout]` never changes size and the reader never turns itself;
+#   8. Landscape held with the device upright: the SCENE turns to landscape, text across.
+# Pride and Prejudice halfway, Paper, New York 19 pt.
+#   SIM="iPhone Duo" (default), SIM_PHONE="iPhone 17" (default; empty skips the iPhone),
+#   DERIVED_DATA=/tmp/sheafs-derived (builds there, incrementally), NO_BUILD=1 (installs the last
+#   build), OUT=/tmp/sheafs-orientation (screenshots + consoles, kept)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+fail() { echo "ORIENTATION CHECK FAILED: $*" >&2; exit 1; }
+SIM=${SIM:-iPhone Duo}
+SIM_PHONE=${SIM_PHONE-iPhone 17}
+DD=${DERIVED_DATA:-/tmp/sheafs-derived}
+OUT=${OUT:-/tmp/sheafs-orientation}
+HINGE=scripts/hinge/hinge
+FIX=Packages/SheafsKit/Tests/SheafsKitTests/Fixtures
+WORK=$(mktemp -d)
+CONSOLE_PID="" UDID="" BOOTED_HERE=""
+rm -rf "$OUT"; mkdir -p "$OUT"
+
+udid_of() {
+  xcrun simctl list devices available -j | python3 -I -c '
+import json, sys
+name = sys.argv[1]
+for runtime in json.load(sys.stdin)["devices"].values():
+    for d in runtime:
+        if d["name"] == name: print(d["udid"]); sys.exit()
+' "$1"
+}
+# (`if`, not `&&`: under `set -e` a false test as a function's last command failed the EXIT trap,
+# and a passing run exited 1.)
+finish() {
+  if [[ -n $CONSOLE_PID ]]; then kill "$CONSOLE_PID" >/dev/null 2>&1 || true; fi
+  CONSOLE_PID=""
+  if [[ -n $UDID ]]; then xcrun simctl terminate "$UDID" io.sheafs.reader >/dev/null 2>&1 || true; fi
+}
+# Done with a simulator: shut it down if this script booted it, or if another comes next (`next`):
+# at most ONE simulator up at a time (two or three booted beside builds once hung the Mac).
+release_sim() {
+  finish
+  if [[ -n $UDID && ( -n $BOOTED_HERE || ${1:-} == next ) ]]; then
+    echo "  (shutting down $(xcrun simctl list devices | grep "$UDID" | sed -E 's/^ *([^(]*[^ ]) *\(.*/\1/'))"
+    xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+  fi
+  UDID="" BOOTED_HERE=""
+}
+cleanup() {
+  local status=$?
+  release_sim
+  rm -rf "$WORK"
+  exit "$status"
+}
+trap cleanup EXIT
+
+# A first boot after a restart runs the simulator's own setup for minutes (load averages near 150
+# hung everything once): wait for the Mac to settle, at most 4 minutes.
+settle() {
+  local i load
+  for i in $(seq 1 48); do
+    load=$(/usr/sbin/sysctl -n vm.loadavg | awk '{print int($2)}')
+    (( load < 20 )) && return 0
+    (( i == 1 )) && echo "  (load average $load: waiting for the Mac to settle)"
+    sleep 5
+  done
+}
+use_sim() {
+  local name=$1
+  UDID=$(udid_of "$name")
+  [[ -n $UDID ]] || fail "no simulator named \"$name\""
+  if ! xcrun simctl list devices booted | grep -q "$UDID"; then
+    xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
+    BOOTED_HERE=$name
+  fi
+  xcrun simctl bootstatus "$UDID" -b >/dev/null
+  settle
+  if [[ -z ${NO_BUILD:-} && -z ${BUILT:-} ]]; then
+    [[ -f Config/Signing.xcconfig ]] || cp Config/Signing.example.xcconfig Config/Signing.xcconfig
+    xcodegen generate --quiet
+    xcodebuild -project Sheafs.xcodeproj -scheme Sheafs -destination 'generic/platform=iOS Simulator' \
+      -derivedDataPath "$DD" -quiet build >"$WORK/build.log" 2>&1 || { tail -n 30 "$WORK/build.log" >&2; fail "build"; }
+    BUILT=1
+  fi
+  xcrun simctl install "$UDID" "$DD/Build/Products/Debug-iphonesimulator/Sheafs.app"
+  finish
+  DATA=$(xcrun simctl get_app_container "$UDID" io.sheafs.reader data)
+  PREFS=$DATA/Library/Preferences/io.sheafs.reader.plist
+  mkdir -p "$DATA/Documents"
+  cp "$FIX/pride-epub2.epub" "$DATA/Documents/"
+  xcrun simctl launch "$UDID" io.sheafs.reader >/dev/null            # imports Documents/ (dedupes)
+  sleep 4
+  finish
+}
+
+BASE='"theme":"paper","font":"newYork","fontSize":19,"lineHeight":1.4,"justified":true,"hyphenate":true,"paragraphStyle":"indented","keepScreenAwake":true,"tapToTurn":true,"margin":24,"sideMargin":24,"gutter":24,"verticalMargin":36'
+# open <tag> <orientation> [launch args…]: the setting seeded (the app's container copy outranks
+# `defaults write`, so its key goes first), Pride halfway, the app left running with its console.
+open_book() {
+  local tag=$1 json="{$BASE,\"orientation\":\"$2\"}" attempt; shift 2
+  [[ -f $PREFS ]] && plutil -remove 'reader\.settings\.v1' "$PREFS" >/dev/null 2>&1 || true
+  xcrun simctl spawn "$UDID" defaults write io.sheafs.reader reader.settings.v1 -data "$(printf '%s' "$json" | xxd -p | tr -d '\n')"
+  for attempt in 1 2 3; do
+    : >"$OUT/$tag.log"
+    # Appending (O_APPEND): `mark` appends to the same file, and a writer holding its own offset
+    # wrote over the markers.
+    xcrun simctl launch --console-pty "$UDID" io.sheafs.reader -SheafsOpen Pride -SheafsGoTo 0.5 "$@" >>"$OUT/$tag.log" 2>&1 &
+    CONSOLE_PID=$!
+    for _ in $(seq 1 60); do grep -aq '^\[folio\] shown' "$OUT/$tag.log" && break; sleep 0.5; done
+    if grep -aq '^\[folio\] shown' "$OUT/$tag.log"; then sleep 3; return 0; fi
+    echo "  (no [folio] line in 30 s, attempt $attempt; relaunching)"
+    finish
+  done
+  fail "$tag: the reader never showed Pride (console: $OUT/$tag.log)"
+}
+# shot <name> [display]: a screenshot now, and a marker in the console log (lines after it are the
+# state the screenshot shows).
+shot() {
+  xcrun simctl io "$UDID" screenshot ${2:+--display=$2} "$OUT/$1.png" >/dev/null 2>&1 || fail "screenshot $1"
+}
+mark() { echo "==== $1" >>"$OUT/$2.log"; }
+# ensure_scene <tag> <interface orientation> <nudge command…>: the scene stands that way since the
+# book opened, else nudge the device (the command: the other side, then back) and wait, three times
+# at most. A turn sent between two launches was sometimes lost (the next launch still saw the device
+# sideways and nothing turned it back), and a run that opened sideways measured nothing.
+ensure_scene() {
+  local tag=$1 want=$2 attempt; shift 2
+  grep -aqE "\(reader opened\).* scene is $want " "$OUT/$tag.log" && return 0
+  for attempt in 1 2 3; do
+    echo "  ($tag opened with the scene not $want: nudging the device, attempt $attempt)"
+    "$@"
+    for _ in $(seq 1 30); do grep -aq "scene now $want " "$OUT/$tag.log" && { sleep 2; return 0; }; sleep 0.5; done
+  done
+  fail "$tag: the scene never stood $want ($OUT/$tag.log)"
+}
+duo_upright() { "$HINGE" -d "$UDID" orient lr >/dev/null; sleep 2; "$HINGE" -d "$UDID" orient portrait >/dev/null; }
+# after <tag> <what> <regex> <command…>: runs the command (a turn), then waits for a console line
+# matching the regex AFTER it, and 2 s more; re-sends the command twice if nothing comes in 20 s.
+# Under load a turn took over 4 s to land (a fixed sleep screenshotted the old state), and some were
+# lost outright (locationd never logged "Orientation set to"), which a re-send fixes.
+after() {
+  local tag=$1 what=$2 regex=$3 n attempt; shift 3
+  n=$(wc -l <"$OUT/$tag.log")
+  for attempt in 1 2 3; do
+    "$@" >/dev/null
+    for _ in $(seq 1 40); do tail -n +$((n + 1)) "$OUT/$tag.log" | grep -aqE "$regex" && { sleep 2; return 0; }; sleep 0.5; done
+    (( attempt < 3 )) && echo "  ($tag: $what: nothing in 20 s, sending it again)"
+  done
+  fail "$tag: $what: no console line matching /$regex/ after three tries ($OUT/$tag.log)"
+}
+
+if [[ -n $SIM ]]; then
+  echo "== $SIM"
+  use_sim "$SIM"
+  "$HINGE" -d "$UDID" orient portrait >/dev/null; "$HINGE" -d "$UDID" 180 >/dev/null; sleep 1
+  echo "-- 1. Follow Device: upright, then sideways"
+  open_book duo-device device; ensure_scene duo-device landscapeLeft duo_upright; mark upright duo-device; shot duo-device-upright primary-1
+  after duo-device "turned sideways" '^\[orientation\] scene now portrait' "$HINGE" -d "$UDID" orient ll
+  mark sideways duo-device; shot duo-device-sideways primary-1
+  finish; "$HINGE" -d "$UDID" orient portrait >/dev/null; sleep 2
+  echo "-- 2. Portrait held: upright, then sideways both ways"
+  open_book duo-portrait portrait; ensure_scene duo-portrait landscapeLeft duo_upright; mark upright duo-portrait; shot duo-portrait-upright primary-1
+  after duo-portrait "turned ll" 'reader laid out as .* turned 270°' "$HINGE" -d "$UDID" orient ll
+  mark ll duo-portrait; shot duo-portrait-ll primary-1
+  after duo-portrait "turned lr" 'reader laid out as .* turned 90°' "$HINGE" -d "$UDID" orient lr
+  mark lr duo-portrait; shot duo-portrait-lr primary-1
+  finish; "$HINGE" -d "$UDID" orient portrait >/dev/null; sleep 2
+  echo "-- 3. Landscape held, inner display upright"
+  open_book duo-landscape landscape; ensure_scene duo-landscape landscapeLeft duo_upright
+  grep -aqE 'turned (90|270)°' "$OUT/duo-landscape.log" || after duo-landscape "the reader turning" 'turned (90|270)°' true
+  mark upright duo-landscape; shot duo-landscape-upright primary-1
+  finish
+  echo "-- 4. Landscape held, cover display upright"
+  "$HINGE" -d "$UDID" 0 >/dev/null; sleep 2
+  open_book duo-cover landscape
+  grep -aq 'scene now landscape' "$OUT/duo-cover.log" || after duo-cover "the cover turning" 'scene now landscape' true
+  mark upright duo-cover; shot duo-cover-upright primary
+  finish; "$HINGE" -d "$UDID" 180 >/dev/null; sleep 2
+  echo "-- 5. Follow Device → Landscape while open"
+  open_book duo-live device -SheafsOrientationSwitch landscape; ensure_scene duo-live landscapeLeft duo_upright; mark before duo-live; shot duo-live-before primary-1
+  after duo-live "the switch" 'turned (90|270)°' true
+  mark after duo-live; shot duo-live-after primary-1
+  finish; "$HINGE" -d "$UDID" orient portrait >/dev/null
+  release_sim ${SIM_PHONE:+next}
+fi
+
+if [[ -n $SIM_PHONE ]]; then
+  echo "== $SIM_PHONE"
+  use_sim "$SIM_PHONE"
+  turn() { xcrun devicectl device orientation set --device "$UDID" "$1" -q >/dev/null 2>&1 || fail "devicectl orientation $1"; }
+  phone_upright() { turn lr; sleep 2; turn portrait; }
+  # The device's pose, as the simulator reports it (a held scene prints nothing when it turns).
+  posed() {
+    local i
+    for i in $(seq 1 40); do
+      xcrun devicectl device orientation get --device "$UDID" 2>/dev/null | grep -q "Current Device Orientation: $1" && { sleep 4; return 0; }
+      sleep 0.5
+    done
+    fail "the simulator never reported the device $1"
+  }
+  turn portrait; sleep 1
+  echo "-- 6. Follow Device: upright, then landscape"
+  open_book phone-device device; ensure_scene phone-device portrait phone_upright; mark upright phone-device; shot phone-device-upright
+  after phone-device "turned" '^\[orientation\] scene now landscape' turn ll
+  mark sideways phone-device; shot phone-device-sideways
+  finish; turn portrait; sleep 2
+  echo "-- 7. Portrait held: upright, then landscape both ways"
+  open_book phone-portrait portrait; ensure_scene phone-portrait portrait phone_upright; mark upright phone-portrait; shot phone-portrait-upright
+  turn ll; posed landscapeLeft; mark ll phone-portrait; shot phone-portrait-ll
+  turn lr; posed landscapeRight; mark lr phone-portrait; shot phone-portrait-lr
+  finish; turn portrait; sleep 2
+  echo "-- 8. Landscape held, device upright"
+  open_book phone-landscape landscape
+  grep -aq 'scene now landscape' "$OUT/phone-landscape.log" || after phone-landscape "the scene turning" 'scene now landscape' true
+  mark upright phone-landscape; shot phone-landscape-upright
+  finish
+  release_sim
+fi
+
+python3 -I - "$OUT" "$WORK" "${SIM:+duo}" "${SIM_PHONE:+phone}" <<'PY' || exit 1
+import re, struct, subprocess, sys
+out, work, duo, phone = sys.argv[1:5]
+def fail(message):
+    sys.exit(f"ORIENTATION CHECK FAILED: {message}")
+
+def upto(tag, name):
+    """Every console line of `tag` up to the `==== name` marker: the state the screenshot shows."""
+    text = open(f"{out}/{tag}.log", encoding="utf-8", errors="replace").read()
+    head = text.split(f"==== {name}\n", 1)
+    if len(head) != 2:
+        fail(f"{tag}: no marker {name}")
+    return head[0].splitlines()
+
+def last(lines, prefix, tag):
+    found = [l for l in lines if l.startswith(prefix)]
+    if not found:
+        fail(f"{tag}: no {prefix} line ({out}/{tag}.log)")
+    return found[-1]
+
+RECT = r"\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)"
+def layout(lines, tag):
+    line = last(lines, "[layout]", tag)
+    size = tuple(map(float, re.search(r"size=\(([\d.]+), ([\d.]+)\)", line).groups()))
+    division = re.search(r"division=Optional\(" + RECT + r"\)", line)
+    pages = re.findall(RECT, line.split("pages=", 1)[1].split("textInsets")[0])
+    return {"size": size, "division": tuple(map(float, division.groups())) if division else None,
+            "pages": [tuple(map(float, p)) for p in pages], "line": line}
+
+def folio_pages(lines, tag):
+    return re.search(r"pages=\[[^\]]*\]", last(lines, "[folio]", tag)).group(0)
+
+def turns(lines):
+    """The reader's own turn at that point: the last `[orientation] reader laid out …` line's."""
+    found = [l for l in lines if l.startswith("[orientation] reader laid out")]
+    return int(re.search(r"turned (\d+)°", found[-1]).group(1)) if found else 0
+
+class Shot:
+    """The screenshot, shrunk (sips), with its ink's row and column bands: text running ACROSS
+    the image has many row bands (its lines) and few column bands (its columns); turned text the
+    other way round."""
+    def __init__(self, name):
+        self.name = name
+        size = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", f"{out}/{name}.png"],
+                              check=True, capture_output=True, text=True).stdout
+        self.size = tuple(int(v) for v in re.findall(r"pixel\w+: (\d+)", size))
+        bmp = f"{work}/{name}.bmp"
+        subprocess.run(["sips", "-Z", "1000", "-s", "format", "bmp", f"{out}/{name}.png", "--out", bmp],
+                       check=True, capture_output=True)
+        data = open(bmp, "rb").read()
+        offset, = struct.unpack_from("<I", data, 10)
+        w, h = struct.unpack_from("<ii", data, 18)
+        step = struct.unpack_from("<H", data, 28)[0] // 8
+        stride = (w * step + 3) & ~3
+        h = abs(h)
+        counts = {}
+        px = lambda x, y: data[offset + y * stride + x * step: offset + y * stride + x * step + 3]
+        for y in range(0, h, 4):
+            for x in range(0, w, 4):
+                p = px(x, y); counts[p] = counts.get(p, 0) + 1
+        paper = max(counts, key=counts.get)
+        ink = [[max(abs(a - b) for a, b in zip(px(x, y), paper)) > 60 for x in range(w)] for y in range(h)]
+        rows = [sum(r) for r in ink]
+        cols = [sum(ink[y][x] for y in range(h)) for x in range(w)]
+        self.row_bands = self.bands(rows, w)
+        self.col_bands = self.bands(cols, h)
+
+    @staticmethod
+    def bands(profile, across):
+        n, inside = 0, False
+        for v in profile:
+            hit = v > across * 0.01
+            if hit and not inside: n += 1
+            inside = hit
+        return n
+
+    def across(self):
+        return self.row_bands >= 12 and self.col_bands <= 8
+
+    def down(self):
+        return self.col_bands >= 12 and self.row_bands <= 8
+
+    def describe(self):
+        return f"{self.name}.png {self.size[0]}×{self.size[1]}, {self.row_bands} row bands / {self.col_bands} column bands"
+
+def expect_text(shot, way):
+    ok = shot.across() if way == "across" else shot.down()
+    if not ok:
+        fail(f"{shot.describe()}: the text should run {way} the image")
+    print(f"  {shot.describe()}: text {way}")
+
+def expect_size(shot, size):
+    if shot.size != size:
+        fail(f"{shot.describe()}: expected {size[0]}×{size[1]}")
+
+if duo:
+    SPREAD, TALL = (2853, 2007), (2007, 2853)
+    # 1. control
+    up, side = upto("duo-device", "upright"), upto("duo-device", "sideways")
+    upright = layout(up, "duo-device")
+    sideways = layout(side, "duo-device")
+    if upright["size"] != (951, 669) or len(upright["pages"]) != 2 or not upright["division"]:
+        fail(f"1: the upright inner display isn't the spread: {upright['line']}")
+    if sideways["size"] != (669, 951) or len(sideways["pages"]) != 1 or not sideways["division"]:
+        fail(f"1: Follow Device sideways isn't one tall page: {sideways['line']}")
+    for name, size in (("duo-device-upright", SPREAD), ("duo-device-sideways", TALL)):
+        s = Shot(name); expect_size(s, size); expect_text(s, "across")
+    print(f"1 ok: Follow Device turns (the system's folds: spread {upright['division']}, tall {sideways['division']})")
+
+    # 2. Portrait held: the turned spread is the upright one
+    ref = layout(upto("duo-portrait", "upright"), "duo-portrait")
+    ref_folio = folio_pages(upto("duo-portrait", "upright"), "duo-portrait")
+    if ref["pages"] != upright["pages"] or ref["division"] != upright["division"]:
+        fail(f"2: Portrait held upright isn't run 1's spread: {ref['line']}")
+    s = Shot("duo-portrait-upright"); expect_size(s, SPREAD); expect_text(s, "across")
+    for side, want in (("ll", 270), ("lr", 90)):
+        lines = upto("duo-portrait", side)
+        got = layout(lines, "duo-portrait")
+        if got["size"] != (951, 669) or got["pages"] != upright["pages"] or got["division"] != upright["division"]:
+            fail(f"2 ({side}): Portrait held sideways isn't the upright spread "
+                 f"(want {upright['pages']} fold {upright['division']}): {got['line']}")
+        if turns(lines) != want:
+            fail(f"2 ({side}): the reader should be turned {want}°, is {turns(lines)}°")
+        if folio_pages(lines, "duo-portrait") != ref_folio:
+            fail(f"2 ({side}): the spread moved: {folio_pages(lines, 'duo-portrait')} vs upright {ref_folio}")
+        s = Shot(f"duo-portrait-{side}"); expect_size(s, TALL); expect_text(s, "down")
+    print("2 ok: Portrait held keeps the spread, turned, at the same place, with the device sideways both ways")
+
+    # 3. Landscape held on the inner display upright: the tall page, turned
+    lines = upto("duo-landscape", "upright")
+    got = layout(lines, "duo-landscape")
+    if got["size"] != (669, 951) or len(got["pages"]) != 1 or got["division"] != sideways["division"]:
+        fail(f"3: Landscape held upright isn't the tall page with the system's sideways fold "
+             f"{sideways['division']}: {got['line']}")
+    if turns(lines) not in (90, 270):
+        fail(f"3: the reader should be turned, is {turns(lines)}°")
+    s = Shot("duo-landscape-upright"); expect_size(s, SPREAD); expect_text(s, "down")
+    print("3 ok: Landscape held on the inner display is the tall page, turned")
+
+    # 4. the cover display turns its scene
+    lines = upto("duo-cover", "upright")
+    got = layout(lines, "duo-cover")
+    if got["size"] != (678, 466):
+        fail(f"4: the cover display didn't turn to landscape: {got['line']}")
+    if turns(lines) != 0:
+        fail(f"4: on the cover the scene turns, the reader shouldn't ({turns(lines)}°)")
+    s = Shot("duo-cover-upright"); expect_size(s, (2034, 1398)); expect_text(s, "across")
+    print("4 ok: Landscape held on the cover display turns the scene")
+
+    # 5. live
+    before, after = upto("duo-live", "before"), upto("duo-live", "after")
+    if not any("launch argument switches the orientation to landscape" in l for l in after):
+        fail("5: the switch never happened")
+    if turns(before) != 0 or turns(after) not in (90, 270):
+        fail(f"5: the reader should turn while open ({turns(before)}° → {turns(after)}°)")
+    got = layout(after, "duo-live")
+    if got["size"] != (669, 951) or len(got["pages"]) != 1:
+        fail(f"5: after the switch the reader isn't the tall page: {got['line']}")
+    b, a = Shot("duo-live-before"), Shot("duo-live-after")
+    expect_text(b, "across"); expect_text(a, "down")
+    print("5 ok: switching while open turns the reader")
+
+if phone:
+    up, side = upto("phone-device", "upright"), upto("phone-device", "sideways")
+    a, b = Shot("phone-device-upright"), Shot("phone-device-sideways")
+    if a.size[0] >= a.size[1] or b.size != (a.size[1], a.size[0]):
+        fail(f"6: Follow Device didn't turn the phone: {a.describe()} → {b.describe()}")
+    expect_text(a, "across"); expect_text(b, "across")
+    print("6 ok: Follow Device turns the phone")
+
+    ref = layout(upto("phone-portrait", "upright"), "phone-portrait")
+    for side in ("upright", "ll", "lr"):
+        lines = upto("phone-portrait", side)
+        got = layout(lines, "phone-portrait")
+        s = Shot(f"phone-portrait-{side}")
+        if s.size != a.size or got["size"] != ref["size"] or turns(lines) != 0:
+            fail(f"7 ({side}): Portrait held didn't hold: {s.describe()}, {got['line']}, turned {turns(lines)}°")
+        expect_text(s, "across")
+    print(f"7 ok: Portrait held stays portrait on the phone ({ref['size']})")
+
+    lines = upto("phone-landscape", "upright")
+    got = layout(lines, "phone-landscape")
+    s = Shot("phone-landscape-upright")
+    if s.size != b.size or got["size"][0] <= got["size"][1] or turns(lines) != 0:
+        fail(f"8: Landscape held didn't turn the scene: {s.describe()}, {got['line']}, turned {turns(lines)}°")
+    expect_text(s, "across")
+    print(f"8 ok: Landscape held turns the phone's scene ({got['size']})")
+print("ORIENTATION CHECK OK")
+PY

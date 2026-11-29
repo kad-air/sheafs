@@ -20,7 +20,8 @@ struct RootView: View {
             }
         }
         .fullScreenCover(item: $navigation.openBook) { book in
-            ReaderView(book: book)
+            // Held in the reader's orientation while it is up (`OrientationLock`), not app-wide.
+            HeldOrientationView { ReaderView(book: book) }
         }
         .fullScreenCover(isPresented: $inputDebugShown) { InputDebugScreen() }
         .alert("Couldn't Add Book", isPresented: Binding(
