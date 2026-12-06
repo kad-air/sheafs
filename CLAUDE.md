@@ -86,6 +86,14 @@ scripts/check-ask-keyboard        # end to end on a simulator (SIM="iPhone Duo";
                                   #   page heights, the spread/cover page is the reference's pixels, text
                                   #   below the keyboard's old top after folding and unfolding
                                   #   (OUT=/tmp/sheafs-ask-keyboard); NO_BUILD=1
+scripts/check-ask-motion          # end to end on a simulator (SIM="iPhone Duo"; needs ffmpeg, not Apple
+                                  #   Intelligence): RECORDS the inner display while Ask opens and closes
+                                  #   beside the book and checks every frame against the spread before it:
+                                  #   from the toolbar the right page never changes and the pane sweeps in
+                                  #   and out from the left edge over a left page still in view; for a
+                                  #   passage on the left page that page slides right as one piece (right
+                                  #   page pushed off ahead of it, no overshoot) and back on closing; the
+                                  #   window ends as the spread (OUT=/tmp/sheafs-ask-motion); NO_BUILD=1
 scripts/check-orientation         # end to end, the Duo simulator THEN an iPhone one (SIM_PHONE="iPhone 17"),
                                   #   one booted at a time (the Duo goes down before the iPhone boots; turns
                                   #   wait for their console line, re-sent if lost under load): the Orientation
@@ -189,7 +197,8 @@ after the centre tap the bars are UP|DOWN`. Whatever shows or hides the bars on 
 centre tap, a page move, a new window with the bars up) prints a `[chrome]` line (also in the unified
 log, category `reader`): on the phone, that says what hid them.
 `-SheafsSelect <0…1>` (with `-SheafsOpen`) selects the sentence at that fraction of the reading
-position's page 1 s after the book is up and opens the selection menu, as a long press would (simctl
+position's page (`-SheafsSelectPage left`: a spread's left page) 1 s (`-SheafsSelectAfter <s>`) after
+the book is up and opens the selection menu, as a long press would (simctl
 cannot long-press); `-SheafsSelectThen share` then taps Share, so the share sheet can be screenshotted,
 and `-SheafsSelectThen ask` taps Ask (if the menu offers it; `[select] menu: …` lists the items), which
 prints `[ask] subject … attached=… text="…"`; `-SheafsAskSubjectSend YES` then sends the default
@@ -605,7 +614,26 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     holds the position; that's also why Ask is on the LEFT). Pages then turn one at a time, tap
     zones are the book side's, a centre tap toggles the bars (the progress strip keeps to the book
     side) instead of closing Ask, Search leaves it up (the result lands on the book side), and the
-    selection menu's Ask lands there too. Everywhere else
+    selection menu's Ask lands there too. HOW IT COMES AND GOES beside the book: the
+    pane slides in from the LEFT edge (`.offset` transition, `besideMotion` = `.smooth`: paper doesn't
+    bounce, `.snappy` overshot by 2 pt) over the left page, which stays a spread's page until covered
+    (`askHoldsBook` turns true only when the animation is `.removed`); a passage on the LEFT page
+    (`SelectionAction.ask(onLeftPage:)`, where the selection starts) instead PUSHES that page right
+    with the pane, the right page sliding off ahead of it, and the book side then shows the page
+    BEFORE the position's (`askShowsPageBefore`, `PagerController.showsPageBefore`: it keeps its
+    left-page head and mirrored margins, `isPushedLeftPage`); the position and the reading limit
+    stay the right page's, and any turn or jump drops it. Closing does a bit of math
+    (`shownPageLandsLeft`): if the page on screen will be the RIGHT page of the spread built for the
+    position it stays put and the pane uncovers the left page (the spread is back under it at once);
+    if it will be the LEFT page (pushed, no turn since) it slides back with the pane. So opening and
+    closing can differ. 🔴 The pager's frame and offset animate ONLY in a transaction marked
+    `bookSlides`: every Ask `withAnimation` used to animate its frame while the pager laid out its new
+    pages at once, so closing slid the whole spread 498 pt into place, the right page leaving and
+    returning to where it started (and a `nil` animation nearer the pager than that rule also stops
+    the slide: a UIKit view's position takes the transaction at the leaf). Quick Appearance, the image
+    viewer and Markup close Ask the same way (`dismissAsk`). `[ask] opening beside: cover|push`,
+    `[ask] closing beside: uncover|pull`, `[ask] the book slides to x=…`; `AskBesideTests`,
+    `scripts/check-ask-motion`. Everywhere else
     (cover display, inner portrait, tabletop, iPhone, iPad's fold-less spread) it floats over the
     bottom of the page like the quick appearance panel (a centre tap or ✕ closes it). Folding or
     unfolding with it up moves between the two, the same panel in the same overlay slot: the
@@ -680,7 +708,8 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     `-SheafsAskOpen 1` opens the panel and prints the saved questions; `-SheafsAskSource <n>`
     then opens the answer's nth passage; `-SheafsAskFocus <s>` focuses the question field that long
     after the panel appears (the keyboard up, as a tap would) and `-SheafsAskCloseAfter <s>` closes
-    the panel that long after it opened, as ✕ does. Not on the tabletop deck.
+    the panel that long after it first opens (the toolbar's way or the selection menu's), as ✕ does;
+    `-SheafsAskOpenAfter <s>` opens it that long after the book is ready (2 s). Not on the tabletop deck.
   - `Plugins/SheafsPlugin.swift` — the seam for a build that adds features of its own (Sheafs has
     none: `Plugins.current` is nil and nothing below shows). Such a build compiles its sources into
     the Sheafs target and sets the compile condition `SHEAFS_PLUGIN`; `SheafsApp.init` then calls

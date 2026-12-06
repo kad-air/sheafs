@@ -65,12 +65,13 @@ struct AskSelectionTests {
         controller.onSelectionAction = { actions.append($0) }
         controller.askAboutSelection()
         #expect(controller.selection == nil, "the selection clears, as for Highlight")
-        guard case .ask(let asked, let text) = try #require(actions.first) else {
+        guard case .ask(let asked, let text, let onLeftPage) = try #require(actions.first) else {
             Issue.record("the menu's Ask sent \(actions)")
             return
         }
         #expect(asked == selection)
         #expect(text == copied)
+        #expect(!onLeftPage, "one page (the cover display): there is no left page to push over")
 
         // The panel quotes it as the model will be given it, and starts the question.
         let model = AskModel(session: session, bookID: UUID())
