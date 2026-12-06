@@ -37,8 +37,9 @@ struct TextSelection: Hashable {
 enum SelectionAction {
     case highlight(TextSelection, text: String, color: HighlightColor)
     case note(TextSelection, text: String, color: HighlightColor)
-    /// Ask About the Book, with the selection as the question's subject.
-    case ask(TextSelection, text: String)
+    /// Ask About the Book, with the selection as the question's subject. `onLeftPage`: it starts
+    /// on a spread's LEFT page (Ask beside the book then pushes that page over to the right).
+    case ask(TextSelection, text: String, onLeftPage: Bool)
 }
 
 /// Hosts a `UIPageViewController` whose units are spreads of one or two pages.
@@ -57,6 +58,8 @@ struct ReaderPager: UIViewControllerRepresentable {
     let proxy: PagerProxy
     /// Ask About the Book is on: the selection menu offers Ask (when the model is available).
     var offersAsk = false
+    /// Beside Ask, the lone page is the one BEFORE the position's (`PagerController.showsPageBefore`).
+    var showsPageBefore = false
     var onLocationChange: (ReadingLocation) -> Void
     var onTap: (ReaderTap) -> Void
     var onSelectionAction: (SelectionAction) -> Void
@@ -90,7 +93,7 @@ struct ReaderPager: UIViewControllerRepresentable {
         controller.apply(marks: marks)
         controller.apply(bookmarks: bookmarks)
         controller.apply(sketches: sketches)
-        controller.apply(layout: layout, palette: palette, location: location, animated: false)
+        controller.apply(layout: layout, palette: palette, location: location, showsPageBefore: showsPageBefore, animated: false)
     }
 }
 
@@ -103,6 +106,10 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     private(set) var palette = ReaderPalette.paper
     /// The location of the first page of the visible spread.
     private(set) var displayedLocation: ReadingLocation?
+    /// One page laid out (beside Ask) and it shows the page BEFORE the position's: Ask about a
+    /// passage on a spread's left page pushed that page over, and the position stays the right
+    /// page's (`ReaderView`). The reader drops it on any turn or jump.
+    private(set) var showsPageBefore = false
     var onLocationChange: ((ReadingLocation) -> Void)?
     var onTap: ((ReaderTap) -> Void)?
     var onSelectionAction: ((SelectionAction) -> Void)?
@@ -268,8 +275,10 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
 
     // MARK: Configuration
 
-    func apply(layout: PageLayout, palette: ReaderPalette, location: ReadingLocation, animated: Bool) {
+    func apply(layout: PageLayout, palette: ReaderPalette, location: ReadingLocation, showsPageBefore: Bool = false,
+               animated: Bool) {
         let layoutChanged = layout != self.layout
+        self.showsPageBefore = showsPageBefore
         let paletteChanged = palette != self.palette
         let styleChanged = session.style != appliedStyle
         self.layout = layout
@@ -286,7 +295,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         }
         // A turn in flight owns the pager; it announces its location when the leaf lands.
         guard !flip.isActive else { return }
-        if layoutChanged || paletteChanged || styleChanged || displayedLocation == nil || displayedLocation != location {
+        if layoutChanged || paletteChanged || styleChanged || displayedLocation == nil || displayedLocation != shownLocation(for: location) {
             show(location: location, animated: animated && !layoutChanged)
             autoFlipForScreenshots()
             autoSelectForScreenshots()
@@ -348,8 +357,10 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         guard let chapter = session.paginatedChapter(location.spineIndex, anchor: location.textOffset) else { return }
         clearSelection()
         flip.finishNow(announce: false)
-        let page = chapter.pageIndex(containing: location.textOffset)
-        let spread = makeSpread(anchoredAt: PageSlot(spineIndex: location.spineIndex, page: page))
+        let page = PageSlot(spineIndex: location.spineIndex, page: chapter.pageIndex(containing: location.textOffset))
+        let before = pageBefore(page)
+        let spread = makeSpread(anchoredAt: before ?? page)
+        spread.isPushedLeftPage = before != nil
         displayedLocation = spread.location
         pager.setViewControllers([spread], direction: direction, animated: animated)
         logFolios("shown")
@@ -367,6 +378,31 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         }
         let strip = spread.location.map { session.progressLabel(at: $0) } ?? "-"
         print("[folio] \(reason) pages=[\(pages.joined(separator: " "))] strip=\"\(strip)\" text=\(Int(session.textSize.width))x\(Int(session.textSize.height)) font=\(session.style.map { "\($0.fontSize)" } ?? "-")")
+    }
+
+    /// The page to show for the position's `page`: the one before it while `showsPageBefore`, else nil.
+    private func pageBefore(_ page: PageSlot) -> PageSlot? {
+        guard showsPageBefore, !layout.isSpread else { return nil }
+        return previousSlot(before: page)
+    }
+
+    /// Where the pager stands for `location`: its own page, or the one before (`showsPageBefore`).
+    /// From the laid-out chapter only; before that, the location itself (and `show` lays it out).
+    private func shownLocation(for location: ReadingLocation) -> ReadingLocation {
+        guard showsPageBefore, !layout.isSpread, let chapter = session.laidOutChapter(location.spineIndex) else { return location }
+        let page = PageSlot(spineIndex: location.spineIndex, page: chapter.pageIndex(containing: location.textOffset))
+        guard let before = pageBefore(page), let previous = session.laidOutChapter(before.spineIndex) else { return location }
+        return ReadingLocation(spineIndex: before.spineIndex, textOffset: previous.range(ofPage: before.page).location)
+    }
+
+    /// Beside Ask (one page laid out), whether the page on screen will be the LEFT page of the
+    /// spread built for `location` when Ask closes (it is the page before the position's), so it
+    /// slides back over; else it is the right page and stays where it is.
+    func shownPageLandsLeft(inSpreadAt location: ReadingLocation) -> Bool {
+        guard !layout.isSpread, let shown = currentSpread?.firstSlot,
+              let chapter = session.laidOutChapter(location.spineIndex) else { return false }
+        let page = PageSlot(spineIndex: location.spineIndex, page: chapter.pageIndex(containing: location.textOffset))
+        return shown != page && previousSlot(before: page) == shown
     }
 
     /// In a spread the reading position is the right-hand page, like a book open to where you are:
@@ -825,8 +861,10 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         autoSelected = true
         let fraction = min(1, max(0, defaults.double(forKey: "SheafsSelect")))
         let then = defaults.string(forKey: "SheafsSelectThen")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            guard let self, selectSentence(atFraction: fraction) else { return }
+        let leftPage = defaults.string(forKey: "SheafsSelectPage") == "left"
+        let after = defaults.double(forKey: "SheafsSelectAfter")
+        DispatchQueue.main.asyncAfter(deadline: .now() + (after > 0 ? after : 1.0)) { [weak self] in
+            guard let self, selectSentence(atFraction: fraction, leftPage: leftPage) else { return }
             guard then == "share" || then == "ask" else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
                 guard let self, let (trimmed, text) = trimmedSelection() else { return }
@@ -842,10 +880,12 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     }
 
     /// Selects the sentence at `fraction` of the reading position's page (the part of it on that
-    /// page) and opens the selection menu, as a long press and lift would. False if nothing was selected.
+    /// page; a spread's LEFT page with `leftPage`, `-SheafsSelectPage left`) and opens the selection
+    /// menu, as a long press and lift would. False if nothing was selected.
     @discardableResult
-    func selectSentence(atFraction fraction: Double) -> Bool {
-        guard let slot = currentSpread?.lastSlot, let chapter = session.paginatedChapter(slot.spineIndex) else { return false }
+    func selectSentence(atFraction fraction: Double, leftPage: Bool = false) -> Bool {
+        let picked = leftPage ? currentSpread.flatMap { $0.slots.count == 2 ? $0.slots[0] : nil } : currentSpread?.lastSlot
+        guard let slot = picked, let chapter = session.paginatedChapter(slot.spineIndex) else { return false }
         let page = chapter.range(ofPage: slot.page)
         let string = chapter.textStorage.string as NSString
         guard page.length > 0 else { return false }
@@ -905,8 +945,15 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     /// The menu's Ask: the selection becomes the subject of a question in the Ask panel.
     func askAboutSelection() {
         guard let (trimmed, text) = trimmedSelection() else { return }
+        // A spread's left page: where the selection starts (a selection over the fold counts as left,
+        // so its beginning stays in view).
+        var onLeftPage = false
+        if let spread = currentSpread, spread.slots.count == 2, let left = spread.slots[0],
+           let chapter = session.laidOutChapter(trimmed.spineIndex) {
+            onLeftPage = left == PageSlot(spineIndex: trimmed.spineIndex, page: chapter.pageIndex(containing: trimmed.range.location))
+        }
         clearSelection()
-        onSelectionAction?(.ask(trimmed, text: text))
+        onSelectionAction?(.ask(trimmed, text: text, onLeftPage: onLeftPage))
     }
 
     /// The selection menu: Sheafs's own items (iOS adds Ask Siri by itself, `SelectionTextInput`).
@@ -1039,6 +1086,10 @@ final class SpreadViewController: UIViewController {
 
     var firstSlot: PageSlot? { slots.compactMap { $0 }.first }
     var lastSlot: PageSlot? { slots.compactMap { $0 }.last }
+    /// The lone page is a spread's LEFT page pushed over beside Ask (`PagerController.showsPageBefore`):
+    /// it keeps that page's running head and mirrored margins, so nothing on it changes as it
+    /// settles there or slides back. Set before the view loads.
+    var isPushedLeftPage = false
     /// The reading position: the start of the right-hand (last) page of the spread.
     var location: ReadingLocation? {
         guard let last = lastSlot, let chapter = session.paginatedChapter(last.spineIndex) else { return nil }
@@ -1051,7 +1102,9 @@ final class SpreadViewController: UIViewController {
         for (index, frame) in layout.pageFrames.enumerated() {
             let pageView = PageView(frame: frame)
             pageView.palette = palette
-            pageView.textInsets = layout.textInsets(ofPage: index)
+            var insets = layout.textInsets(ofPage: index)
+            if isPushedLeftPage { swap(&insets.left, &insets.right) }
+            pageView.textInsets = insets
             pageView.bandGap = layout.bandGap
             pageView.camera = layout.camera?.offsetBy(dx: -frame.minX, dy: -frame.minY)
             pageView.curvesOverFold = layout.deckFrame != nil
@@ -1063,7 +1116,7 @@ final class SpreadViewController: UIViewController {
                 // (the print edition's page, else a page per 1,024 characters), none before a page
                 // list's first marker.
                 let chapterTitle = session.chapterTitle(for: slot.spineIndex) ?? session.book.title
-                pageView.head = (layout.isSpread && index == 0) ? session.book.title : chapterTitle
+                pageView.head = (layout.isSpread && index == 0) || isPushedLeftPage ? session.book.title : chapterTitle
                 pageView.folio = session.folio(of: chapter, page: slot.page) ?? ""
             }
             view.addSubview(pageView)

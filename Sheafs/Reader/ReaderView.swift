@@ -18,6 +18,19 @@ final class PagerProxy {
     var hostView: UIView? { controller?.viewIfLoaded }
 }
 
+/// A transaction in which the BOOK slides with the Ask pane (`ReaderView.openAsk` pushing a left
+/// page over, `dismissAsk` pulling it back): only then does the pager's position animate.
+private struct BookSlidesKey: TransactionKey {
+    static let defaultValue = false
+}
+
+extension Transaction {
+    var bookSlides: Bool {
+        get { self[BookSlidesKey.self] }
+        set { self[BookSlidesKey.self] = newValue }
+    }
+}
+
 /// The full-screen reading experience for one book.
 struct ReaderView: View {
     let book: Book
@@ -86,6 +99,15 @@ struct ReaderView: View {
     @State private var showSearch = false
     /// The Ask panel over the bottom of the page (`AskPanel`).
     @State private var showAsk = false
+    /// Beside the book (`AskPresentation.beside`): the pager is laid out as the book's side. Only
+    /// once the pane has come in over the left page (the spread stays a spread under it till then);
+    /// dropped the moment Ask closes, so the left page is back under the departing pane.
+    @State private var askHoldsBook = false
+    /// Beside Ask, the lone page is the one BEFORE this position's: Ask about a passage on a spread's
+    /// left page pushed that page over. The position stays the right page's; any turn or jump drops it.
+    @State private var askShowsPageBefore: ReadingLocation?
+    /// How far the pager is pushed right while Ask comes in for a passage on the left page.
+    @State private var bookPush: CGFloat = 0
     /// Ask about the book (`AskModel`), made when the book is ready and Ask is on; kept for the
     /// reader's life so the passage index survives the panel closing.
     @State private var ask: AskModel?
@@ -161,11 +183,12 @@ struct ReaderView: View {
                 .frame(maxWidth: quickPanelWidth ?? .infinity)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if showAsk {
-                // Beside the book (the Duo's inner display), the left of the fold, full height;
+                // Beside the book (the Duo's inner display), the left of the fold, full height, in from
+                // the left edge (as far as a pushed page goes, so the two move as one strip);
                 // otherwise floating over the bottom of the page (`AskPresentation`).
                 askPanel
                     .frame(maxWidth: askPaneWidth ?? quickPanelWidth ?? .infinity, maxHeight: askPaneWidth == nil ? nil : .infinity)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(askBesideShift.map { AnyTransition.offset(x: -$0) } ?? AnyTransition.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .overlay {
@@ -311,19 +334,23 @@ struct ReaderView: View {
                                              margins: settings.margins, fontSize: settings.fontSize, allowSpread: true,
                                              fullBleed: true)
                 let layout = PageLayout.compute(geometry.input(for: fresh))
-                // Ask beside the book: the pager takes the right page's side alone (`AskPresentation`).
-                let asking = showAsk ? AskPresentation.choose(for: layout, division: fresh.division, window: full) : .floating
+                // Ask beside the book: the pager takes the right page's side alone (`AskPresentation`),
+                // once the pane has come in over the left page (`askHoldsBook`).
+                let presentation = showAsk ? AskPresentation.choose(for: layout, division: fresh.division, window: full) : .floating
+                let asking = askHoldsBook ? presentation : .floating
                 let bookFrame = asking.bookFrame(in: full)
                 ZStack(alignment: .topLeading) {
                     ReaderPager(session: session, layout: asking.pages(layout), style: style, palette: palette,
                                 location: session.location, tapTurnsPages: settings.tapToTurn,
                                 marks: annotations.map(\.mark) + foundMarks, bookmarks: bookmarks.map(\.mark), sketches: sketches.compactMap(\.mark), highlightColor: settings.highlightColor, pageTurn: settings.pageTurn, proxy: pagerProxy,
                                 offersAsk: settings.askEnabled,
+                                showsPageBefore: asking.isBeside && askShowsPageBefore == session.location,
                                 onLocationChange: { location in
                                     if volumeButtons.isRunning {
                                         VolumeLog.shared.note("landed at spine=\(location.spineIndex) offset=\(location.textOffset)")
                                     }
                                     session.location = location
+                                    askShowsPageBefore = nil
                                     screenAwake.activity("page turn")
                                     if !foundMarks.isEmpty { foundMarks = [] }
                                     trail.arrived(at: location, samePage: samePage)
@@ -338,7 +365,20 @@ struct ReaderView: View {
                                 onSystemSheet: { pagerSheet = $0 },
                                 onSketchEdits: { library.apply($0, for: book) })
                         .frame(width: bookFrame.width, height: bookFrame.height)
-                        .padding(.leading, bookFrame.minX)
+                        .offset(x: bookFrame.minX + bookPush)
+                        // 🔴 The pager moves only when a transaction says the BOOK slides
+                        // (`bookSlides`: Ask pushing a left page over, or pulling it back): it lays
+                        // out its new pages at once, so animating its frame with every Ask
+                        // `withAnimation` slid the whole spread 498 pt into place under the departing
+                        // pane, the right page leaving and coming back to where it started. One rule
+                        // for frame and offset: a UIKit view's position takes the transaction at the
+                        // leaf, so a `nil` animation nearer the pager than this stopped the slide too.
+                        .transaction { transaction in
+                            if transaction.bookSlides {
+                                print("[ask] the book slides to x=\(bookFrame.minX + bookPush) (animated: \(transaction.animation != nil))")
+                            }
+                            if !transaction.bookSlides { transaction.animation = nil }
+                        }
                     if let deck = layout.deckFrame {
                         ReaderDeck(session: session, proxy: pagerProxy,
                                    showContents: $showContents, showAppearance: $showQuickAppearance,
@@ -399,11 +439,17 @@ struct ReaderView: View {
                 // `[ask] presentation …` whenever Ask opens or moves between floating and beside
                 // (a fold, unfold or rotation with it up): the pages in window coordinates, the
                 // position and the conversation's length, which a fold must keep.
-                .onChange(of: showAsk ? asking : nil) { _, new in
+                .onChange(of: showAsk && (askHoldsBook || !presentation.isBeside) ? asking : nil) { _, new in
                     guard let new else { return }
                     let pages = asking.pages(layout).pageFrames.map { $0.offsetBy(dx: bookFrame.minX, dy: bookFrame.minY) }
                     print("[ask] presentation \(new.isBeside ? "beside" : "floating") window=\(full) book=\(bookFrame) pages=\(pages) "
                         + "location=\(session.location.spineIndex):\(session.location.textOffset) turns=\(ask?.turns.count ?? 0)")
+                    // Where UIKit has the pager once laid out: touches go by that frame, not SwiftUI's.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(300))
+                        guard let host = pagerProxy.hostView else { return }
+                        print("[ask] book view in the window: \(host.convert(host.bounds, to: nil))")
+                    }
                 }
             }
         }
@@ -635,10 +681,10 @@ struct ReaderView: View {
                 log.error("image \(tap.source, privacy: .public) could not be decoded")
                 return
             }
+            if showAsk { dismissAsk() }
             withAnimation(.snappy) {
                 chromeVisible = false
                 showQuickAppearance = false
-                showAsk = false
                 // The pager reports the page in the WINDOW; turned, the reader's coordinates differ.
                 let pageFrame = held.map { $0.rect(fromWindow: tap.pageFrame) } ?? tap.pageFrame
                 viewedImage = ViewedImage(image: image, alt: alt, source: tap.source, pageFrame: pageFrame)
@@ -659,9 +705,10 @@ struct ReaderView: View {
             _ = add(selection, text: text, color: color)
         case .note(let selection, let text, let color):
             editingAnnotation = add(selection, text: text, color: color)
-        case .ask(let selection, _):
+        case .ask(let selection, _, let onLeftPage):
             openAsk(about: AskSubject(spineIndex: selection.spineIndex,
-                                      range: selection.range.location ..< NSMaxRange(selection.range)))
+                                      range: selection.range.location ..< NSMaxRange(selection.range)),
+                    fromLeftPage: onLeftPage)
         }
     }
 
@@ -684,10 +731,10 @@ struct ReaderView: View {
     /// Draws on the pages with PencilKit: the bars go, a canvas covers the spread and the tool
     /// picker comes up; the markup bar turns pages and ends it.
     private func startMarkup() {
+        if showAsk { dismissAsk() }
         withAnimation(.snappy) {
             chromeVisible = false
             showQuickAppearance = false
-            showAsk = false
             markingUp = true
         }
         pagerProxy.beginMarkup()
@@ -779,11 +826,20 @@ struct ReaderView: View {
         return max(0, pane.maxX - input.safeArea.leading)
     }
 
+    /// Beside the book, how far the pane slides in from the left edge and a pushed left page moves
+    /// right: to the right page's place (the book side's left edge); nil while Ask would float.
+    private var askBesideShift: CGFloat? {
+        guard let input = geometry.reading,
+              case .beside(_, let book) = AskPresentation.choose(for: PageLayout.compute(input), division: input.division,
+                                                                 window: input.size) else { return nil }
+        return book.minX
+    }
+
     /// The bars would cover the text being adjusted, so they make way for the panel.
     private func openQuickAppearance() {
+        if showAsk { dismissAsk() }
         withAnimation(.snappy) {
             chromeVisible = false
-            showAsk = false
             showQuickAppearance = true
         }
     }
@@ -818,6 +874,7 @@ struct ReaderView: View {
         let target = session.clamp(location)
         trail.leave(from, page: folio(of: from, session: session), for: target, samePage: samePage)
         log.info("jump \(from.spineIndex):\(from.textOffset) → \(target.spineIndex):\(target.textOffset) trail=\(trail.stops.count)")
+        askShowsPageBefore = nil
         session.location = target
         persist(target)
     }
@@ -876,8 +933,13 @@ struct ReaderView: View {
     }
 
     /// Opens the Ask panel; `subject` (the selection menu's Ask) is attached to the next question,
-    /// cut to the reading limit like everything Ask reads.
-    private func openAsk(about subject: AskSubject? = nil) {
+    /// cut to the reading limit like everything Ask reads. Beside the book the pane comes in from
+    /// the left edge over the left page, which stays put until it is covered; then the book is laid
+    /// out as its right page alone, in the same place (`askHoldsBook`). A passage on the LEFT page
+    /// (`fromLeftPage`) instead pushes that page over to the right with the pane, the right page
+    /// going off the edge, so the passage stays in view; the position (and the reading limit) stay
+    /// the right page's.
+    private func openAsk(about subject: AskSubject? = nil, fromLeftPage: Bool = false) {
         guard let session, session.isReady else { return }
         if ask == nil { ask = AskModel(session: session, bookID: book.id) }
         guard let ask else { return }
@@ -896,16 +958,77 @@ struct ReaderView: View {
                 }
             }
         }
-        withAnimation(.snappy) {
+        // Already up (a passage asked about with the pane open): only the subject changes.
+        guard !showAsk else { return }
+        closeAskFromLaunchArgument()
+        let push = fromLeftPage && askBesideShift != nil
+        let position = session.location
+        if askBesideShift != nil { print("[ask] opening beside: \(push ? "push (the passage's left page goes over)" : "cover (over the left page)")") }
+        var transaction = Transaction(animation: askBesideShift != nil ? Self.besideMotion : .snappy)
+        transaction.bookSlides = push
+        // Once the pane (and a pushed page) have come to rest.
+        transaction.addAnimationCompletion(criteria: .removed) {
+            // Closed again before the pane was in: nothing to settle.
+            guard showAsk else { return }
+            var settle = Transaction()
+            settle.disablesAnimations = true
+            withTransaction(settle) {
+                askHoldsBook = true
+                if push { askShowsPageBefore = position }
+                bookPush = 0
+            }
+        }
+        withTransaction(transaction) {
             chromeVisible = false
             showQuickAppearance = false
             showAsk = true
+            if push, let shift = askBesideShift { bookPush = shift }
         }
     }
 
     private func closeAsk() {
         print("[ask] closed")
-        withAnimation(.snappy) { showAsk = false }
+        dismissAsk()
+    }
+
+    /// How the pane and a pushed page move beside the book: no bounce. Paper lands where it lands;
+    /// `.snappy` overshot the right page's place by 2 pt and came back.
+    private static let besideMotion = Animation.smooth
+
+    /// `-SheafsAskCloseAfter <s>`: closes the panel that long after it first opens (the toolbar's way
+    /// or the selection menu's), as ✕ does; with `-SheafsAskFocus` the keyboard is still up then.
+    private func closeAskFromLaunchArgument() {
+        let closeAfter = UserDefaults.standard.double(forKey: "SheafsAskCloseAfter")
+        guard closeAfter > 0, !Self.askCloseArgumentConsumed else { return }
+        Self.askCloseArgumentConsumed = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(closeAfter))
+            print("[ask] closing (launch argument)")
+            closeAsk()
+        }
+    }
+
+    private static var askCloseArgumentConsumed = false
+
+    /// Takes the Ask pane away (✕, a centre tap where it floats, or a panel or viewer taking its
+    /// place). Beside the book it slides out to the left, and where it leaves the page on screen
+    /// decides the rest: if that page is the right page of the spread built for the position, it
+    /// stays where it is and the left page is simply there under the departing pane; if it is the
+    /// LEFT page (a passage on the left page pushed it over, and no page has turned since), it slides
+    /// back over with the pane and the right page comes in after it.
+    private func dismissAsk() {
+        let pull = bookPush != 0 || (askHoldsBook && askPaneWidth != nil && session.map {
+            pagerProxy.controller?.shownPageLandsLeft(inSpreadAt: $0.location) ?? false
+        } ?? false)
+        if askPaneWidth != nil { print("[ask] closing beside: \(pull ? "pull (the page on screen goes back to the left)" : "uncover (the page on screen stays on the right)")") }
+        var transaction = Transaction(animation: askPaneWidth != nil ? Self.besideMotion : .snappy)
+        transaction.bookSlides = pull
+        withTransaction(transaction) {
+            showAsk = false
+            askHoldsBook = false
+            askShowsPageBefore = nil
+            bookPush = 0
+        }
     }
 
     /// 🔴 The end of what the reader can see: the end of the page holding the position (the right
@@ -924,10 +1047,10 @@ struct ReaderView: View {
         if search == nil { search = BookSearchModel(session: session) }
         // Beside the book Ask stays: the result lands on the book's side.
         let keepsAsk = askPaneWidth != nil
+        if showAsk, !keepsAsk { dismissAsk() }
         withAnimation(.snappy) {
             chromeVisible = false
             showQuickAppearance = false
-            if !keepsAsk { showAsk = false }
         }
         showSearch = true
     }
@@ -936,6 +1059,7 @@ struct ReaderView: View {
         guard let session, let place = trail.back() else { return }
         if !foundMarks.isEmpty { foundMarks = [] }
         log.info("back to \(place.spineIndex):\(place.textOffset) trail=\(trail.stops.count)")
+        askShowsPageBefore = nil
         session.location = session.clamp(place)
         persist(session.location)
     }
@@ -1222,30 +1346,22 @@ struct ReaderView: View {
     /// panel and prints how many saved questions it holds; `-SheafsAskSource <n>` then turns to the
     /// answer's nth passage (1-based), the panel staying up. `-SheafsAskFocus <s>` (`AskPanel`) puts
     /// the question field in focus, keyboard up, and `-SheafsAskCloseAfter <s>` closes the panel.
+    /// `-SheafsAskOpenAfter <s>` opens it that long after the book is ready (2 s by default).
     private func askFromLaunchArgument() {
         guard !Self.askArgumentConsumed else { return }
         Self.askArgumentConsumed = true
         let defaults = UserDefaults.standard
         let question = defaults.string(forKey: "SheafsAsk") ?? ""
         guard !question.isEmpty || defaults.string(forKey: "SheafsAskOpen") != nil else { return }
+        let openAfter = defaults.double(forKey: "SheafsAskOpenAfter")
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(openAfter > 0 ? openAfter : 2))
             openAsk()
             guard let ask else { return }
             print("[ask] availability: \(ask.availability) limit: \(ask.limit.spineIndex):\(ask.limit.textOffset) "
                 + "saved: \(ask.turns.count)")
             for turn in ask.turns {
                 print("[ask] saved: \(turn.question) (\(turn.caption ?? ""), \(turn.sources.count) sources)")
-            }
-            // `-SheafsAskCloseAfter <s>`: closes the panel that long after it opened, as ✕ does
-            // (with `-SheafsAskFocus` the keyboard is still up then).
-            let closeAfter = defaults.double(forKey: "SheafsAskCloseAfter")
-            if closeAfter > 0 {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(closeAfter))
-                    print("[ask] closing (launch argument)")
-                    closeAsk()
-                }
             }
             if !question.isEmpty { ask.ask(question) }
             await report(ask)

@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# End to end on the iPhone Duo simulator: how Ask comes and goes BESIDE the book on the inner display,
+# frame by frame. Records the inner display (`simctl io recordVideo`) while Alice is open as a spread
+# and compares every recorded frame with the first one (the spread before Ask). Fails loudly unless:
+#   1. cover    Ask from the toolbar (`-SheafsAskOpen`): the right page never moves or changes (every
+#               frame's right page is the reference's); the pane sweeps in from the LEFT edge over a
+#               left page that stays put beside it until covered (frames where the change reaches only
+#               part way across the left page), and sweeps back out the same way when Ask closes
+#               (`-SheafsAskCloseAfter`, as ✕); at the end the window is the reference spread again.
+#   2. push     Ask about a passage on the LEFT page (`-SheafsSelectPage left -SheafsSelectThen ask`):
+#               the left page moves right as one piece (each frame is the reference's left page shifted
+#               by some amount, rising to the right page's place, with frames part way), the right page
+#               slides off ahead of it (not covered or blanked); closing slides it back the same way,
+#               and the window ends as the reference spread.
+# The app's own word (`[ask] opening beside: cover|push`, `[ask] closing beside: uncover|pull`) must
+# agree. Before the fix, closing slid the whole spread 498 pt into place while the right page ended
+# where it started (step 1's right page check fails on most closing frames).
+# Ask needs only to be ON for this (the panel opens without Apple Intelligence; nothing is asked).
+#   SIM="iPhone Duo" (default), DERIVED_DATA=/tmp/sheafs-derived (builds there, incrementally),
+#   OUT=/tmp/sheafs-ask-motion (recordings, frames' numbers and consoles, kept), NO_BUILD=1 reuses the last build
+set -euo pipefail
+cd "$(dirname "$0")/.."
+fail() { echo "ASK MOTION CHECK FAILED: $*" >&2; exit 1; }
+SIM=${SIM:-iPhone Duo}
+DD=${DERIVED_DATA:-/tmp/sheafs-derived}
+OUT=${OUT:-/tmp/sheafs-ask-motion}
+HINGE=scripts/hinge/hinge
+EPUB=Packages/SheafsKit/Tests/SheafsKitTests/Fixtures/alice-epub3.epub
+AT=0.3
+CONSOLE_PID=""
+REC_PID=""
+mkdir -p "$OUT"
+command -v ffmpeg >/dev/null || fail "needs ffmpeg (brew install ffmpeg) to read the recordings"
+
+UDID=$(xcrun simctl list devices available -j | python3 -I -c '
+import json, sys
+name = sys.argv[1]
+for runtime in json.load(sys.stdin)["devices"].values():
+    for d in runtime:
+        if d["name"] == name: print(d["udid"]); sys.exit()
+' "$SIM")
+[[ -n $UDID ]] || fail "no simulator named \"$SIM\""
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+finish() {
+  [[ -n $REC_PID ]] && { kill -INT "$REC_PID" >/dev/null 2>&1 || true; wait "$REC_PID" 2>/dev/null || true; }
+  REC_PID=""
+  xcrun simctl terminate "$UDID" io.sheafs.reader >/dev/null 2>&1 || true
+  [[ -n $CONSOLE_PID ]] && { kill "$CONSOLE_PID" >/dev/null 2>&1 || true; }
+  CONSOLE_PID=""
+}
+trap 'status=$?; finish; exit $status' EXIT
+
+if [[ -z ${NO_BUILD:-} ]]; then
+  [[ -f Config/Signing.xcconfig ]] || cp Config/Signing.example.xcconfig Config/Signing.xcconfig
+  xcodegen generate --quiet
+  xcodebuild -project Sheafs.xcodeproj -scheme Sheafs -destination "platform=iOS Simulator,id=$UDID" \
+    -derivedDataPath "$DD" -quiet build >"$OUT/build.log" 2>&1 || { tail -n 30 "$OUT/build.log" >&2; fail "build"; }
+fi
+APP="$DD/Build/Products/Debug-iphonesimulator/Sheafs.app"
+[[ -d $APP ]] || fail "no build at $APP"
+xcrun simctl install "$UDID" "$APP"
+xcrun simctl terminate "$UDID" io.sheafs.reader >/dev/null 2>&1 || true
+DATA=$(xcrun simctl get_app_container "$UDID" io.sheafs.reader data)
+SUPPORT="$DATA/Library/Application Support"
+mkdir -p "$DATA/Documents"
+cp "$EPUB" "$DATA/Documents/"
+xcrun simctl launch "$UDID" io.sheafs.reader >/dev/null            # imports Documents/ (dedupes)
+for _ in $(seq 1 30); do ls "$SUPPORT/Books/"*.epub >/dev/null 2>&1 && break; sleep 1; done
+xcrun simctl terminate "$UDID" io.sheafs.reader >/dev/null 2>&1 || true
+ls "$SUPPORT/Books/"*.epub >/dev/null 2>&1 || fail "Alice was not imported"
+# Ask on, pages slide (a flip would only matter on a turn), the rest the defaults. The app
+# container's own copy outranks `simctl spawn defaults`, so it goes first.
+PREFS="$DATA/Library/Preferences/io.sheafs.reader.plist"
+[[ -f $PREFS ]] && { plutil -remove 'reader\.settings\.v1' "$PREFS" >/dev/null 2>&1 || true; }
+SETTINGS='{"theme":"system","font":"newYork","fontSize":19,"lineHeight":1.4,"margin":24,"justified":false,"hyphenate":true,"paragraphStyle":"indented","keepScreenAwake":true,"tapToTurn":true,"askEnabled":true}'
+xcrun simctl spawn "$UDID" defaults write io.sheafs.reader reader.settings.v1 -data "$(printf '%s' "$SETTINGS" | xxd -p | tr -d '\n')"
+"$HINGE" -d "$UDID" orient portrait >/dev/null
+"$HINGE" -d "$UDID" 180 >/dev/null
+sleep 2
+
+# record <name> <args…>: launches Alice at $AT with the args, starts recording the inner display once
+# the spread is laid out, and stops 2.5 s after `[ask] closed`; $OUT/<name>.mov and <name>-console.log.
+record() {
+  local name=$1; shift
+  LOG="$OUT/$name-console.log"
+  : >"$LOG"
+  xcrun simctl launch --console-pty "$UDID" io.sheafs.reader -SheafsOpen Alice -SheafsGoTo "$AT" "$@" >"$LOG" 2>&1 &
+  CONSOLE_PID=$!
+  for _ in $(seq 1 60); do grep -aq '^\[layout\] size=(951' "$LOG" && break; sleep 0.5; done
+  grep -aq '^\[layout\] size=(951' "$LOG" || fail "$name: no inner-display layout ($LOG)"
+  sleep 1
+  rm -f "$OUT/$name.mov"
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --display=primary-1 --force "$OUT/$name.mov" >"$OUT/$name-record.log" 2>&1 &
+  REC_PID=$!
+  for _ in $(seq 1 60); do grep -aq '^\[ask\] closed' "$LOG" && break; sleep 0.5; done
+  grep -aq '^\[ask\] closed' "$LOG" || fail "$name: Ask never closed ($LOG)"
+  sleep 2.5
+  finish
+  [[ -s $OUT/$name.mov ]] || fail "$name: no recording ($OUT/$name-record.log)"
+  grep -aE '^\[ask\] (opening|closing|presentation|closed)|^\[select\]' "$LOG" | cut -c1-200 | sed 's/^/  /'
+}
+
+# The right page's frame on the inner display, from the app's `[layout]` line.
+right_page() {
+  python3 -I -c '
+import re, sys
+line = [l for l in open(sys.argv[1], errors="replace") if l.startswith("[layout] size=(951")][-1]
+frames = re.findall(r"\(([-\d.]+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)", line.split("pages=")[1].split("textInsets")[0])
+if len(frames) != 2: sys.exit("not a spread: " + line)
+print(" ".join(frames[1]))' "$1"
+}
+
+# analyse <mode> <name> <rx ry rw rh>: every frame of $OUT/<name>.mov at 1 px a point, gray.
+analyse() {
+  local mode=$1 name=$2; shift 2
+  ffmpeg -v fatal -i "$OUT/$name.mov" -fps_mode passthrough -vf "scale=951:669,format=gray" -f rawvideo - >"$OUT/$name.gray" \
+    || fail "$name: can't read the recording"
+  python3 -I - "$mode" "$OUT/$name.gray" "$@" <<'PY'
+import sys
+mode, path = sys.argv[1], sys.argv[2]
+RX, RY, RW, RH = (float(v) for v in sys.argv[3:7])
+W, H = 951, 669
+data = open(path, "rb").read()
+frames = [data[i:i + W * H] for i in range(0, len(data) - W * H + 1, W * H)]
+if len(frames) < 10:
+    sys.exit(f"only {len(frames)} frames recorded")
+ref = frames[0]
+LIMIT = 48                          # a pixel differs (h264 noise stays well under)
+TOP, BOTTOM = 4, int(RH)            # the whole page, running head and folio included
+LEFT_END = int(RX) - 45             # the left page's right edge (453 on the Duo)
+def changed(f, x0, x1, y0=TOP, y1=BOTTOM, dx=0, step=2):
+    """Share of sampled pixels in [x0, x1) × [y0, y1) where f differs from ref shifted right by dx.
+    Shifted (mid-slide the page sits between points, and h264 softens it while it moves), a pixel
+    matches anything between its reference's neighbours, with a little to spare."""
+    hits = total = 0
+    for y in range(y0, y1, step):
+        row = y * W
+        for x in range(max(x0, dx + 1, 0), min(x1, W, W + dx - 1), step):
+            total += 1
+            v = f[row + x]
+            if dx:
+                r = row + x - dx
+                if not min(ref[r - 1], ref[r], ref[r + 1]) - 24 <= v <= max(ref[r - 1], ref[r], ref[r + 1]) + 24:
+                    hits += 1
+            elif abs(v - ref[row + x]) > LIMIT:
+                hits += 1
+    return hits / max(1, total)
+def band(f, x0, x1, dx):
+    """The rows where f differs from ref shifted by dx (as `changed`), as (first, last), or None."""
+    rows = [y for y in range(TOP, BOTTOM, 2)
+            if changed(f, x0, x1, y0=y, y1=y + 1, dx=dx, step=2) > 0.02]
+    return (rows[0], rows[-1]) if rows else None
+def edge(f):
+    """The rightmost column of the left page that differs from the reference (in 3% of its rows), or -1."""
+    rows = range(40, BOTTOM - 34, 3)
+    for x in range(LEFT_END - 1, -1, -1):
+        if sum(abs(f[y * W + x] - ref[y * W + x]) > LIMIT for y in rows) > 0.03 * len(rows):
+            return x
+    return -1
+problems = []
+whole = changed(frames[-1], 0, W, 0, H - 14)
+print(f"  {len(frames)} frames; the last against the first over the window: {whole:.4f} changed")
+if whole > 0.005:
+    problems.append(f"Ask closed did not leave the reference spread ({whole:.4f} of the window changed)")
+if mode == "cover":
+    worst = max(range(len(frames)), key=lambda i: changed(frames[i], int(RX) + 4, int(RX + RW) - 4, step=3))
+    right = changed(frames[worst], int(RX) + 4, int(RX + RW) - 4)
+    print(f"  right page: the most changed frame is #{worst}, {right:.4f}")
+    if right > 0.005:
+        problems.append(f"the right page moved or changed in frame #{worst} ({right:.4f} of it)")
+    # Under 20 pt is the pane's soft last sliver at the screen edge (its shadow), which flickers
+    # about the threshold in the video: gone.
+    edges = [e if e >= 20 else -1 for e in (edge(f) for f in frames)]
+    print("  left page's changed edge per frame:", " ".join(str(e) for e in edges))
+    full = [i for i, e in enumerate(edges) if e >= LEFT_END - 30]
+    if not full:
+        problems.append("the pane never covered the left page")
+    else:
+        opening, closing = edges[:full[0] + 1], edges[full[-1]:]
+        for what, run in (("coming in", opening), ("going out", closing)):
+            part = [e for e in run if 90 <= e <= LEFT_END - 90]
+            if not part:
+                problems.append(f"{what}: no frame where the pane covered the left page only part way "
+                                f"(from the left edge, the rest of the page still in view): {run}")
+        if any(b < a - 8 for a, b in zip(opening, opening[1:])):
+            problems.append(f"coming in: the pane did not sweep steadily from the left: {opening}")
+        if any(b > a + 8 for a, b in zip(closing, closing[1:])):
+            problems.append(f"going out: the pane did not sweep steadily back to the left: {closing}")
+else:
+    # Push / pull: the left page as one piece, shifted right by s. s from the pages' ink per column,
+    # then checked pixel by pixel; the right page ahead of it, shifted by s too, where still in view.
+    def profile(f):
+        return [sum(f[y * W + x] < 128 for y in range(40, BOTTOM - 34, 3)) for x in range(W)]
+    page = profile(ref)[:LEFT_END]
+    def shift(f):
+        # Roughly from the ink per column, then to the point by the pixels around that.
+        p = profile(f)
+        rough = min(range(0, int(RX) + 1), key=lambda s: sum(abs(p[x + s] - page[x]) for x in range(0, LEFT_END, 2) if x + s < W))
+        near = set(range(max(-8, rough - 16), min(int(RX) + 8, rough + 16) + 1)) | {0, int(RX)}
+        return min(sorted(near), key=lambda s: changed(f, s + 4, min(W, s + LEFT_END) - 4, y0=40, y1=BOTTOM - 34, dx=s, step=6))
+    moving = [i for i, f in enumerate(frames) if changed(f, int(RX) + 4, int(RX + RW) - 4, step=4) > 0.01]
+    if not moving:
+        problems.append("the right page never went: the left page was not pushed over")
+    else:
+        run = list(range(moving[0], moving[-1] + 1))
+        shifts = []
+        for i in run:
+            s = shift(frames[i])
+            left_ok = changed(frames[i], s + 4, min(W, s + LEFT_END) - 4, dx=s, step=3)
+            right_ok = changed(frames[i], s + int(RX) + 4, W - 4, dx=s, step=3) if s + int(RX) + 50 < W else 0
+            shifts.append(s)
+            if left_ok > 0.01:
+                # The selection's edit menu (the Ask just tapped) fades where it was for its first
+                # few frames: one band no taller than the menu, early on. Anything else fails.
+                rows = band(frames[i], s + 4, min(W, s + LEFT_END) - 4, s)
+                if i - run[0] < 6 and rows and rows[1] - rows[0] <= 60:
+                    print(f"  frame #{i}: the edit menu fading over rows {rows[0]}…{rows[1]} ({left_ok:.4f} of the page)")
+                else:
+                    problems.append(f"frame #{i}: the left page is not the reference's shifted by {s} ({left_ok:.4f} differs)")
+            if right_ok > 0.01:
+                problems.append(f"frame #{i}: the right page did not slide off ahead of the left (shift {s}, {right_ok:.4f} differs)")
+        print("  left page's shift per frame:", " ".join(str(s) for s in shifts))
+        top = max(shifts)
+        if abs(top - int(RX)) > 1:
+            problems.append(f"the left page went to {top}, not the right page's place {int(RX)} (a bounce overshoots it)")
+        if min(shifts[shifts.index(top):]) < -1:
+            problems.append(f"pulled back past its place: {min(shifts[shifts.index(top):])} (a bounce)")
+        peak = shifts.index(top)
+        up, down = shifts[:peak + 1], shifts[peak:]
+        last = len(down) - 1 - [s >= int(RX) - 3 for s in down][::-1].index(True)
+        down = down[last:]
+        down = down[:down.index(min(down)) + 1]
+        for what, part in (("pushed over", up), ("pulled back", down)):
+            if not [s for s in part if 60 <= s <= int(RX) - 60]:
+                problems.append(f"{what}: no frame part way (it jumped): {part}")
+        if any(b < a - 3 for a, b in zip(up, up[1:])):
+            problems.append(f"pushed over: the page did not move steadily right: {up}")
+        if any(b > a + 3 for a, b in zip(down, down[1:])):
+            problems.append(f"pulled back: the page did not move steadily left: {down}")
+for p in problems[:12]:
+    print("  ✗", p)
+sys.exit(1 if problems else 0)
+PY
+}
+
+echo "• 1 cover (Ask from the toolbar)"
+record cover -SheafsAskOpen 1 -SheafsAskOpenAfter 3 -SheafsAskCloseAfter 3
+read -r RX RY RW RH < <(right_page "$LOG") || fail "cover: the inner display is not a spread ($LOG)"
+echo "  right page ($RX, $RY, $RW, $RH)"
+grep -aq '^\[ask\] opening beside: cover' "$LOG" || fail "cover: the app did not open Ask over the left page ($LOG)"
+grep -aq '^\[ask\] closing beside: uncover' "$LOG" || fail "cover: the app did not close Ask by uncovering ($LOG)"
+# Touches go by UIKit's frame for the pager: it must be the book's side, where SwiftUI draws it.
+BOOK_VIEW=$(grep -a '^\[ask\] book view in the window: ' "$LOG" | head -1 | tr -d '\r')
+[[ $BOOK_VIEW == *"($RX, 0.0, $RW, 669.0)" ]] || fail "cover: the pager's UIKit frame is not the book's side ($RX, 0.0, $RW, 669.0): ${BOOK_VIEW:-no line}"
+analyse cover cover "$RX" "$RY" "$RW" "$RH" || fail "cover: the book moved, or the pane did not sweep from the left ($OUT/cover.mov)"
+
+echo "• 2 push (Ask about a passage on the left page)"
+record push -SheafsSelect 0.4 -SheafsSelectPage left -SheafsSelectThen ask -SheafsSelectAfter 3 -SheafsAskCloseAfter 3
+grep -aq '^\[select\] ask: offered=true' "$LOG" || fail "push: the selection menu did not offer Ask ($LOG)"
+grep -aq '^\[ask\] opening beside: push' "$LOG" || fail "push: the app did not push the left page over ($LOG)"
+grep -aq '^\[ask\] closing beside: pull' "$LOG" || fail "push: the app did not pull the page back on closing ($LOG)"
+analyse push push "$RX" "$RY" "$RW" "$RH" || fail "push: the left page did not slide over and back as one piece ($OUT/push.mov)"
+
+echo "ASK MOTION CHECK PASSED (recordings in $OUT)"
