@@ -11,6 +11,13 @@ Website: https://kad-air.github.io/sheafs/ (the `docs/` folder, published by Git
   are honoured, tables are laid out as tables, and a double-tap opens a picture full screen.
 - **Highlights, notes and bookmarks**, shareable as Markdown. Search inside a book, and share a
   quote from the selection menu.
+- **Markup with Apple Pencil.** Underline, circle and scribble in the margin with the system's tool
+  picker. A marking is anchored to the text it is on or beside, so it stays put when the page
+  reflows (a fold, a rotation, a new font size). Pen marks are listed with your highlights and notes.
+- **Ask about the book, on device.** Optional (Settings → Ask About the Book, off by default) and
+  needs an Apple Intelligence device. Questions about plot and characters are answered by Apple's
+  on-device model from the text up to the end of the page you are on, never further, and show the
+  passages they came from. Nothing is sent anywhere. On the Duo's inner display it sits beside the book.
 - **Made for iPhone Duo.** On the cover display it is a one-page reader with the system's vertical
   toolbar. Open the device in landscape and it becomes a two-page spread with the gutter on the
   fold. Fold it halfway like a book and the pages keep clear of the crease; stand it up like a

@@ -5,9 +5,14 @@ does not send anything to its developer.
 
 ## What stays on your device
 
-Your books, their covers, your reading positions, highlights and notes, and your settings are stored
-on your device, inside the app. The Home Screen widget reads the book you opened last from the same
-place. Deleting Sheafs deletes all of it.
+Your books, their covers, your reading positions, highlights, notes and Apple Pencil markings, and
+your settings are stored on your device, inside the app. The Home Screen widget reads the book you
+opened last from the same place. Deleting Sheafs deletes all of it.
+
+**Ask About the Book** is off until you turn it on. It uses Apple's on-device model, so the book
+text, your questions and the answers are processed on your device and are not sent to anyone. The
+answers and the chapter summaries it makes along the way are saved on your device with the book and
+deleted with it.
 
 ## What leaves your device, and only if you set it up
 
@@ -26,4 +31,4 @@ Sheafs talks to no other servers. Those services' own privacy practices apply to
 
 Questions: open an issue at https://github.com/kad-air/sheafs/issues.
 
-Last updated: October 25, 2026.
+Last updated: December 12, 2026.
