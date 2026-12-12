@@ -28,6 +28,9 @@
 #   NO_BUILD=1 reuses the last build in DERIVED_DATA
 #   ONLY=<regex> takes only the shots (and preps and checks) whose name matches it, and leaves the rest of
 #           OUT alone: ONLY=inner-landscape-9-ask re-takes the Duo's Ask shot (still a fresh install)
+# The watch tile's watch screen is not shot here (it needs a phone sending the page): it is the committed
+# marketing/screenshots/raw/watch/watch-remote-pride.png, "Pride and Prejudice, 136 of 705", and the
+# `-watch` shots fail unless the phone is on that page.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail() { echo "SCREENSHOTS FAILED: $*" >&2; exit 1; }
@@ -392,6 +395,11 @@ DUO_PASSAGE="Women are supposed to be very calm"
 DUO_MARKS="page=$DUO_PASSAGE|bracket=$DUO_PASSAGE|underline=women feel just as men feel|circle=puddings|note=yes!"
 ASKED='^\[ask\] state: '
 MARKED='^\[demo\] markup: done'
+# The watch tile: Standard Ebooks' Pride at this fraction opens on its page 136 of 705 (a paragraph of XVI
+# starts it), the page marketing/screenshots/raw/watch/watch-remote-pride.png shows; the shot fails
+# unless the reader's own `[folio]` line says so.
+WATCH_AT=0.1872
+WATCH_PAGE='^\[folio\] .*strip="136 of 705 '
 
 # Every Duo pose. Libraries first: opening a book reorders them.
 shots_duo() {
@@ -427,6 +435,9 @@ shots_duo() {
   shot duo-inner/inner-landscape-10-markup.png   inner portrait        180 "$SPREAD"  -SheafsOpen Jane -SheafsMarkupDemo "$DUO_MARKS"
   require duo-inner/inner-landscape-10-markup.png '^\[demo\] markup: drew [5-9] ' "the markup demo drew too few strokes"
   shot duo-cover/cover-portrait-7-markup.png     cover portrait          0 "$COVER"   -SheafsOpen Jane
+  # The watch tile's phone: the spread whose right page is the one the committed watch screen names.
+  shot duo-inner/inner-landscape-11-watch.png    inner portrait        180 "$SPREAD"  -SheafsOpen Pride -SheafsGoTo "$WATCH_AT"
+  require duo-inner/inner-landscape-11-watch.png "$WATCH_PAGE" "Pride is not on the page the watch screen names (136 of 705)"
   # Night last: the theme is a saved setting.
   SETTLE=9 \
   shot duo-inner/inner-landscape-7-night.png     inner portrait        180 "$SPREAD"  -SheafsOpen Dracula -SheafsGoTo 0.05 \
@@ -477,6 +488,11 @@ shots_single_display() {
   SETTLE=10 \
   shot "$d/$d-portrait-12-catalogs.png"  "$d" - - - -SheafsBrowse Gutenberg
   require "$d/$d-portrait-12-catalogs.png" '^\[catalog\] browse "Gutenberg" → Project Gutenberg' "the Gutenberg catalog did not open"
+  if [[ $d == iphone ]]; then
+    # The watch tile's phone: the page the committed watch screen names.
+    shot "$d/$d-portrait-13-watch.png"   "$d" - - "$SINGLE" -SheafsOpen Pride -SheafsGoTo "$WATCH_AT"
+    require "$d/$d-portrait-13-watch.png" "$WATCH_PAGE" "Pride is not on the page the watch screen names (136 of 705)"
+  fi
   # Night last: the theme is a saved setting.
   SETTLE=9 \
   shot "$d/$d-portrait-6-night.png"      "$d" - - "$SINGLE" -SheafsOpen Dracula -SheafsGoTo 0.05 -SheafsThemeSwitch night

@@ -130,7 +130,16 @@ scripts/marketing                 # App Store marketing tiles from those shots: 
                                   #   a STANDIN- tile; --final refuses them. A tile's "width" shrinks its device.
                                   #   --export DIR (one --style, one --voice) writes tiles.json's `sets` in upload
                                   #   order as DIR/<ASC display type>/NN-<tile>.png; the committed upload set
-                                  #   is marketing/screenshots/ (final/, raw/, README.md says how to remake it)
+                                  #   is marketing/screenshots/ (final/, raw/, README.md says how to remake it).
+                                  #   The watch tile (layout "watch", 2nd on iPhone and Duo) lays the COMMITTED
+                                  #   watch screen raw/watch/watch-remote-pride.png ("136 of 705"; nothing shoots
+                                  #   it) in front of the phone; the `-watch` phone shots fail unless the reader
+                                  #   is on that page. The Apple Watch sets are `plain:` entries, copied as is
+scripts/check-store-screenshots   # final/ against App Store Connect, READ-ONLY (asc + ffmpeg): each set's
+                                  #   count and order, each screenshot the same file (upload MD5), the same
+                                  #   pixels (Apple's full-size copy, decoded) or DIFFERS with the box; non-zero
+                                  #   exit on any difference. App Store review also needs a WATCH_SERIES_3
+                                  #   (312×390) set since the watch app ships; `asc validate` doesn't say so
 cd Packages/SheafsKit && swift test            # the core package, on the Mac, ~1 s
 xcodebuild -project Sheafs.xcodeproj -scheme Sheafs -destination 'platform=iOS Simulator,name=iPhone Duo' build
 scripts/release                   # fallback only (Xcode Cloud ships, below): archive + upload with an API key
