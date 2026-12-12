@@ -1,0 +1,140 @@
+#!/usr/bin/env -S python3 -I
+"""Do the exported App Store screenshot sets (marketing/screenshots/final) match what App Store Connect has?
+
+Read-only: every asc call runs with ASC_READ_ONLY=1, so asc refuses any change. For the version's en-US
+screenshot sets it compares each set's count and order with final/<display type>/ (its files in name
+order, as scripts/marketing --export numbers them) and each screenshot with its file:
+  same file     the file's MD5 is the upload's sourceFileChecksum
+  same pixels   App Store Connect's full-size copy decodes to the same RGB as the file (Apple re-encodes
+                what it serves, pixel for pixel; the Watch sets' sources are such copies)
+  DIFFERS       neither; the box the differing pixels fill is printed
+Exits non-zero on any DIFFERS, a screenshot missing on either side, or a set on one side only.
+
+  scripts/check-store-screenshots [--version 0.3] [--app 6826606145]
+  The version defaults to project.yml's MARKETING_VERSION. Needs asc (signed in with an App Store Connect
+  API key) and ffmpeg (decodes the PNGs for the pixel comparison).
+"""
+import argparse, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FINAL = os.path.join(ROOT, "marketing", "screenshots", "final")
+APP_ID = "6826606145"  # Sheafs on the App Store (docs/index.html links it)
+
+
+def fail(message):
+    sys.exit(f"STORE SCREENSHOTS CHECK FAILED: {message}")
+
+
+def asc(*args):
+    env = dict(os.environ, ASC_READ_ONLY="1")
+    result = subprocess.run(["asc", *args], env=env, capture_output=True, text=True, timeout=300)
+    if result.returncode != 0:
+        fail(f"asc {' '.join(args[:3])}: {(result.stderr or result.stdout).strip()[-400:]}")
+    return result.stdout
+
+
+def asc_json(*args):
+    out = asc(*args)
+    try:
+        value, _ = json.JSONDecoder().raw_decode(out[out.index("{"):])
+    except ValueError:
+        fail(f"asc {' '.join(args[:3])}: no JSON in its output")
+    return value
+
+
+def pixels(path):
+    """(width, height, RGB bytes) of a PNG, decoded by ffmpeg."""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    width, height = struct.unpack(">II", head[16:24])
+    result = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                            capture_output=True, timeout=120)
+    if result.returncode != 0 or len(result.stdout) != width * height * 3:
+        fail(f"ffmpeg could not decode {path}: {result.stderr.decode()[-300:]}")
+    return width, height, result.stdout
+
+
+def difference(a, b):
+    """'same pixels', or where two decoded images differ."""
+    (wa, ha, pa), (wb, hb, pb) = a, b
+    if (wa, ha) != (wb, hb):
+        return f"DIFFERS: {wa}×{ha} here, {wb}×{hb} in App Store Connect"
+    if pa == pb:
+        return "same pixels"
+    stride, rows, left, right, count = wa * 3, [], wa, -1, 0
+    for y in range(ha):
+        ra, rb = pa[y * stride:(y + 1) * stride], pb[y * stride:(y + 1) * stride]
+        if ra == rb:
+            continue
+        rows.append(y)
+        for x in range(wa):
+            if ra[x * 3:x * 3 + 3] != rb[x * 3:x * 3 + 3]:
+                count += 1
+                left, right = min(left, x), max(right, x)
+    return (f"DIFFERS: {count} pixels ({count * 100 / (wa * ha):.3f}%) in x {left}…{right}, y {rows[0]}…{rows[-1]} "
+            f"(of {wa}×{ha})")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version")
+    parser.add_argument("--app", default=APP_ID)
+    args = parser.parse_args()
+    for tool in ("asc", "ffmpeg"):
+        if not shutil.which(tool):
+            fail(f"{tool} is not on PATH")
+    version = args.version
+    if not version:
+        found = re.search(r'MARKETING_VERSION:\s*"([^"]+)"', open(os.path.join(ROOT, "project.yml")).read())
+        version = found.group(1) if found else fail("no MARKETING_VERSION in project.yml (pass --version)")
+
+    versions = asc_json("versions", "list", "--app", args.app, "--output", "json")["data"]
+    matches = [v for v in versions if v["attributes"].get("versionString") == version
+               and v["attributes"].get("platform") == "IOS"]
+    if not matches:
+        fail(f"App Store Connect has no iOS version {version} for app {args.app}")
+    version_id = matches[0]["id"]
+    state = matches[0]["attributes"].get("appVersionState") or matches[0]["attributes"].get("appStoreState")
+    localizations = asc_json("api", "GET", f"/v1/appStoreVersions/{version_id}/appStoreVersionLocalizations")["data"]
+    english = [l for l in localizations if l["attributes"]["locale"] == "en-US"] or fail(f"{version} has no en-US")
+    sets = asc_json("api", "GET", f"/v1/appStoreVersionLocalizations/{english[0]['id']}/appScreenshotSets"
+                    "?include=appScreenshots&limit=50")
+    shots = {i["id"]: i for i in sets.get("included", []) if i["type"] == "appScreenshots"}
+    store = {s["attributes"]["screenshotDisplayType"]: [shots[r["id"]] for r in s["relationships"]["appScreenshots"]["data"]]
+             for s in sets["data"]}
+    local = {d: sorted(f for f in os.listdir(os.path.join(FINAL, d)) if f.endswith(".png"))
+             for d in sorted(os.listdir(FINAL)) if os.path.isdir(os.path.join(FINAL, d))}
+
+    print(f"App Store Connect: app {args.app}, version {version} ({state}), en-US · here: {os.path.relpath(FINAL, ROOT)}")
+    problems = 0
+    with tempfile.TemporaryDirectory(prefix="sheafs-store-shots-") as work:
+        for display in sorted(set(store) | set(local)):
+            theirs, ours = store.get(display, []), local.get(display, [])
+            print(f"\n{display}: {len(ours)} here, {len(theirs)} in App Store Connect")
+            if not theirs or not ours:
+                print(f"  DIFFERS: the set is only {'here' if ours else 'in App Store Connect'}")
+                problems += 1
+                continue
+            for n in range(max(len(theirs), len(ours))):
+                if n >= len(theirs) or n >= len(ours):
+                    name = ours[n] if n < len(ours) else theirs[n]["attributes"].get("fileName")
+                    print(f"  {n + 1:2} {name}: DIFFERS: only {'here' if n < len(ours) else 'in App Store Connect'}")
+                    problems += 1
+                    continue
+                shot, path = theirs[n], os.path.join(FINAL, display, ours[n])
+                checksum = shot["attributes"].get("sourceFileChecksum")
+                if checksum and hashlib.md5(open(path, "rb").read()).hexdigest() == checksum:
+                    verdict = "same file"
+                else:
+                    copy = os.path.join(work, f"{shot['id']}.png")
+                    asc("screenshots", "download", "--id", shot["id"], "--output", copy)
+                    verdict = difference(pixels(path), pixels(copy))
+                problems += verdict.startswith("DIFFERS")
+                print(f"  {n + 1:2} {ours[n]} ↔ {shot['attributes'].get('fileName')}: {verdict}")
+    if problems:
+        fail(f"{problems} difference(s) between {os.path.relpath(FINAL, ROOT)} and App Store Connect's {version}")
+    print(f"\nSTORE SCREENSHOTS OK: every set matches App Store Connect's {version}")
+
+
+if __name__ == "__main__":
+    main()

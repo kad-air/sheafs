@@ -89,6 +89,21 @@ body.layout-pair .device.open { right: -3vw; top: 50%; transform: translateY(-40
 /* The closed Duo covers the open one's whole left page: only the page it shares with the cover shows. */
 body.layout-pair .device.closed { right: 22.5vw; top: 50%; transform: translateY(-56%) rotate(-4deg); z-index: 3; }
 
+/* watch: the Apple Watch remote in front of the phone (scripts/marketing `watch_html`). The case is a
+   .device in the watch frame; a strap runs off its top and bottom, the crown and side button off its right. */
+.device.watch .band { position: absolute; left: 50%; transform: translateX(-50%); width: 56%;
+  height: calc(var(--dw) * 0.34); background: linear-gradient(90deg, #24211e, #34302b 50%, #24211e); z-index: -1; }
+.device.watch .band.upper { bottom: 100%; border-radius: calc(var(--dw) * 0.09) calc(var(--dw) * 0.09) 0 0; }
+.device.watch .band.lower { top: 100%; border-radius: 0 0 calc(var(--dw) * 0.09) calc(var(--dw) * 0.09); }
+.device.watch .crown { position: absolute; left: 100%; top: 21%; width: calc(var(--dw) * 0.05); height: calc(var(--dw) * 0.15);
+  border-radius: 0 calc(var(--dw) * 0.02) calc(var(--dw) * 0.02) 0; background: linear-gradient(90deg, #121110, #3a3631); }
+.device.watch .button { position: absolute; left: 100%; top: 50%; width: calc(var(--dw) * 0.022); height: calc(var(--dw) * 0.20);
+  border-radius: 0 calc(var(--dw) * 0.01) calc(var(--dw) * 0.01) 0; background: #1d1b19; }
+/* Over the iPhone's lower right, its folio left in view; in front of the open Duo's left page, the right
+   page (the one the watch names) in view. Turned like the pair's closed Duo. */
+body.layout-watch.device-iphone .device.watch { left: 50%; bottom: 4.6vh; transform: rotate(-4deg); z-index: 3; }
+body.layout-watch.device-duo-inner .device.watch { left: 58.2vw; top: 50%; transform: translateY(-34%) rotate(-4deg); z-index: 3; }
+
 /* ---- stand-ins and errors ---- */
 .standin-badge { position: absolute; z-index: 9; top: 0; right: 0; padding: 0.6em 1.1em; font: 600 max(1.6vmin, 18px)/1 Menlo, monospace;
   color: #fff; background: #c2185b; letter-spacing: 0.04em; }

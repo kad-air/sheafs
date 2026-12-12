@@ -17,7 +17,10 @@ stand-ins.
 --export DIR (one style, one voice; implies --final) then writes the upload sets of tiles.json's
 `sets`, in order, as DIR/<display type>/NN-<tile>.png (the iPhone Duo set mixes inner and cover
 tiles), refusing a set over App Store Connect's 10 and reading every file back for its size and alpha.
-Voices that lack copy for a tile are skipped unless asked for by name.
+A set entry `plain:<raw path>` is a screenshot uploaded as it is, no frame or copy (the Apple Watch sets,
+at App Store Connect's watch size). The watch tile (layout "watch") lays the watch remote's screen
+(RAW/watch/) in front of the phone's. Voices that lack copy for a tile are skipped unless asked for by name.
+scripts/check-store-screenshots compares the exported sets with what App Store Connect has.
 
   scripts/marketing [--final] [--device D]... [--style S]... [--voice V]... [--export DIR]
   RAW=/tmp/sheafs-screenshots (scripts/screenshots' OUT)  OUT=/tmp/sheafs-marketing
@@ -38,7 +41,17 @@ FRAMES = {
     "ipad":      (0.026, 0.062, 0.042),
     "duo-cover": (0.036, 0.140, 0.108),
     "duo-open":  (0.020, 0.058, 0.040),
+    "watch":     (0.075, 0.215, 0.150),  # an Apple Watch case (Series 10 shape); its look is in base.css
 }
+# The watch tile (layout "watch"): the watch remote's screen in front of the phone, the watch's width as
+# a fraction of the tile's, per phone frame. The phone is laid out as in a host layout: the iPhone like
+# the Ask tile (layout top, the tile's own width), the open Duo like the pair (layout pair).
+WATCH_WIDTH = {"iphone": 0.335, "duo-open": 0.142}
+WATCH_HOST = {"iphone": "top", "duo-open": "pair"}
+WATCH_ASPECT = 416 / 496  # the screen of a 46 mm watch (the Series 10 screenshot size)
+# Upload sets of plain screenshots (`plain:<raw path>` in tiles.json's sets): App Store Connect's size
+# for each display type they are used for.
+PLAIN_SIZES = {"APP_WATCH_SERIES_10": (416, 496), "APP_WATCH_SERIES_3": (312, 390)}
 # Device width as a fraction of the tile's width, per layout and frame.
 WIDTH = {
     ("top", "iphone"): 0.80, ("top", "ipad"): 0.80, ("top", "duo-cover"): 0.80,
@@ -176,6 +189,19 @@ def device_html(frame, shot, tile_w, layout, native_aspect, stand_in, fill, extr
             f'<img{img_class} src="{url}"></div></div>')
 
 
+def watch_html(shot, tile_w, width_f):
+    """The watch: a case in the watch frame, a strap above and below, the crown and side button."""
+    bezel_f, radius_f, screen_f = FRAMES["watch"]
+    dw = width_f * tile_w
+    sw = dw * (1 - 2 * bezel_f)
+    style = (f"--dw:{dw:.1f}px;--bezel:{dw * bezel_f:.1f}px;--radius:{dw * radius_f:.1f}px;"
+             f"--screen-radius:{dw * screen_f:.1f}px;--sw:{sw:.1f}px;--screen-aspect:{WATCH_ASPECT:.5f};--fill:#000;")
+    url = ("file:///nonexistent" if BREAK_URLS else "file://") + shot
+    return (f'<div class="device watch" style="{style}"><div class="band upper"></div><div class="band lower"></div>'
+            f'<div class="crown"></div><div class="button"></div>'
+            f'<div class="screen"><img src="{url}"></div></div>')
+
+
 def resolve(tile, device_key):
     """The screenshot to show, and whether it is a stand-in."""
     path = os.path.join(RAW, tile["shot"])
@@ -214,6 +240,17 @@ def render_tile(spec, device_key, device, style, voice, index, tile, out_dir, fi
                    + device_html("duo-cover", closed_shot, W, "pair", 1398 / 2034, False, fill, "closed", follow=False))
     elif layout == "tabletop":
         devices = device_html("duo-open", shot, W, "tabletop", sw / sh, stand_in, fill)
+    elif layout == "watch":
+        # The watch remote in front of the phone; the watch's screen (tile["watch"]) shows the page the
+        # phone's shot is on. Where it sits is base.css's (body.layout-watch).
+        watch_shot = os.path.join(RAW, tile["watch"])
+        if not os.path.exists(watch_shot):
+            fail(f"{device_key}: no watch screenshot {watch_shot}")
+        if frame == "duo-open":
+            devices = device_html("duo-open", shot, W, "pair", 2853 / 2007, stand_in, fill, "open", follow=False)
+        else:
+            devices = device_html(frame, shot, W, WATCH_HOST[frame], native, stand_in, fill, width=tile.get("width"))
+        devices += watch_html(watch_shot, W, WATCH_WIDTH[frame])
     else:
         devices = device_html(frame, shot, W, layout, native, stand_in, fill, width=tile.get("width"))
 
@@ -221,12 +258,15 @@ def render_tile(spec, device_key, device, style, voice, index, tile, out_dir, fi
     sub = f'<p class="sub">{html.escape(copy["sub"])}</p>' if copy.get("sub") else ""
     items = "".join(f"<li>{html.escape(item)}</li>" for item in copy.get("list", [])) if layout == "features" else ""
     listing = f"<ul>{items}</ul>" if items else ""
-    max_copy = {"top": 0.30, "tilt": 0.30, "features": 0.52, "book": 0.30, "wide": 0.30}.get(layout, 0.80)
+    # The watch tile takes its copy block and phone placement from its host layout's rules.
+    host = WATCH_HOST[frame] if layout == "watch" else layout
+    layout_class = f"layout-{host} layout-watch" if layout == "watch" else f"layout-{layout}"
+    max_copy = {"top": 0.30, "tilt": 0.30, "features": 0.52, "book": 0.30, "wide": 0.30}.get(host, 0.80)
     badge = f'<div class="standin-badge">STAND-IN · {html.escape(device["name"])} capture pending</div>' if stand_in else ""
     page = f"""<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="file://{MARKETING}/base.css">
 <link rel="stylesheet" href="file://{MARKETING}/styles/{style}.css">
-</head><body class="{orientation} layout-{layout} tint-{tile.get('tint', 'pride')} device-{device_key}"
+</head><body class="{orientation} {layout_class} tint-{tile.get('tint', 'pride')} device-{device_key}"
  data-maxcopy="{max_copy}" data-gap="{0.034 if orientation == 'portrait' else 0.05}">
 <div class="copy">{kicker}<h1>{html.escape(copy["title"])}</h1>{sub}{listing}</div>
 {devices}{badge}
@@ -385,8 +425,17 @@ def export(spec, devices, style, voice, target):
     for display, entries in spec["sets"].items():
         if display.startswith("_"):
             continue
-        picked = []  # (device, index in its tiles, copy)
+        picked = []  # (device, index in its tiles, copy), or ("plain", raw path, file stem)
         for entry in entries:
+            if entry.startswith("plain:"):
+                # A plain screenshot, uploaded as it is (the Apple Watch sets: no frame, no copy).
+                path = entry[len("plain:"):]
+                if display not in PLAIN_SIZES:
+                    fail(f"sets.{display}: plain screenshots only for {', '.join(PLAIN_SIZES)}")
+                if not os.path.exists(os.path.join(RAW, path)):
+                    fail(f"sets.{display}: no screenshot {os.path.join(RAW, path)}")
+                picked.append(("plain", path, os.path.splitext(os.path.basename(path))[0]))
+                continue
             device_key, _, copy = entry.partition("/")
             if device_key not in spec["tiles"]:
                 fail(f"sets.{display}: no device {device_key}")
@@ -396,7 +445,7 @@ def export(spec, devices, style, voice, target):
                     picked.append((device_key, index, tile["copy"]))
             if copy and not any(t["copy"] == copy for t in tiles):
                 fail(f"sets.{display}: {device_key} has no tile {copy}")
-        skipped = sorted({d for d, _, _ in picked} - set(devices))
+        skipped = sorted({d for d, _, _ in picked if d != "plain"} - set(devices))
         if skipped:
             print(f"export: {display} skipped ({', '.join(skipped)} not rendered in this run)")
             continue
@@ -406,13 +455,16 @@ def export(spec, devices, style, voice, target):
         shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir)
         for number, (device_key, index, copy) in enumerate(picked, 1):
-            source = os.path.join(OUT, device_key, f"{style}-{voice}", f"{index:02d}-{copy}.png")
+            if device_key == "plain":
+                source, W, H = os.path.join(RAW, index), *PLAIN_SIZES[display]
+            else:
+                source = os.path.join(OUT, device_key, f"{style}-{voice}", f"{index:02d}-{copy}.png")
+                W, H = spec["devices"][device_key]["size"]
             if not os.path.exists(source):
                 fail(f"export {display}: {source} was not rendered (a stand-in?)")
             name = f"{number:02d}-{copy}.png"
             shutil.copyfile(source, os.path.join(out_dir, name))
             width, height, colour = png_size(os.path.join(out_dir, name))
-            W, H = spec["devices"][device_key]["size"]
             if {width, height} != {W, H}:
                 fail(f"export {display}/{name}: {width}×{height}, not {W}×{H} either way round")
             if colour != 2:

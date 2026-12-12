@@ -230,6 +230,11 @@
         "title": "Thousands of free classics.",
         "sub": "Browse Project Gutenberg right in the app, or hook up your own OPDS server."
       },
+      "watch": {
+        "kicker": "Apple Watch",
+        "title": "Turn the page from your wrist.",
+        "sub": "Double tap and the page turns on your phone. Your watch shows the book and the page you’re on."
+      },
       "features": {
         "kicker": "Sheafs",
         "title": "Native, open source, yours.",
@@ -246,11 +251,13 @@
     }
   },
   "sets": {
-    "_comment": "App Store Connect screenshot sets, in upload order: <device>/<copy> picks one tile, a bare <device> all of its tiles. scripts/marketing --export writes them as <dir>/<display type>/NN-<copy>.png.",
-    "APP_IPHONE_DUO": ["duo-inner/spread", "duo-inner/ask", "duo-inner/markup-reflow", "duo-inner/both", "duo-cover/reader",
+    "_comment": "App Store Connect screenshot sets, in upload order: <device>/<copy> picks one tile, a bare <device> all of its tiles, plain:<raw path> a screenshot uploaded as it is (the watch sets). scripts/marketing --export writes them as <dir>/<display type>/NN-<copy or file name>.png.",
+    "APP_IPHONE_DUO": ["duo-inner/spread", "duo-inner/watch", "duo-inner/ask", "duo-inner/markup-reflow", "duo-inner/both",
                        "duo-inner/flip", "duo-inner/tabletop", "duo-inner/appearance", "duo-inner/night", "duo-inner/library"],
     "APP_IPHONE_67": ["iphone"],
-    "APP_IPAD_PRO_3GEN_129": ["ipad"]
+    "APP_IPAD_PRO_3GEN_129": ["ipad"],
+    "APP_WATCH_SERIES_10": ["plain:watch/watch-series10-remote.png"],
+    "APP_WATCH_SERIES_3": ["plain:watch/watch-series3-remote.png"]
   },
   "tiles": {
     "duo-inner": [
@@ -259,6 +266,13 @@
         "shot": "duo-inner/inner-landscape-2-spread.png",
         "layout": "book",
         "tint": "pride"
+      },
+      {
+        "copy": "watch",
+        "shot": "duo-inner/inner-landscape-11-watch.png",
+        "layout": "watch",
+        "tint": "pride",
+        "watch": "watch/watch-remote-pride.png"
       },
       {
         "copy": "ask",
@@ -356,6 +370,14 @@
         "stand_in": "duo-cover/cover-portrait-2-reader.png"
       },
       {
+        "copy": "watch",
+        "shot": "iphone/iphone-portrait-13-watch.png",
+        "layout": "watch",
+        "width": 0.71,
+        "tint": "pride",
+        "watch": "watch/watch-remote-pride.png"
+      },
+      {
         "copy": "ask",
         "shot": "iphone/iphone-portrait-9-ask.png",
         "layout": "top",
@@ -392,13 +414,6 @@
         "shot": "iphone/iphone-portrait-3-flip.png",
         "layout": "tilt",
         "tint": "pride",
-        "stand_in": "duo-cover/cover-portrait-2-reader.png"
-      },
-      {
-        "copy": "night",
-        "shot": "iphone/iphone-portrait-6-night.png",
-        "layout": "top",
-        "tint": "dracula",
         "stand_in": "duo-cover/cover-portrait-2-reader.png"
       },
       {
