@@ -140,6 +140,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     private var selectionAnchor: NSRange?
     private let startHandle = SelectionHandleView(isStart: true)
     private let endHandle = SelectionHandleView(isStart: false)
+    private let loupe = SelectionLoupe()
     /// The selected text as a read-only `UITextInput`, first responder while the menu is up: iOS's
     /// own Ask Siri item in the menu reads the selection from there, and only from a text input.
     let selectionInput = SelectionTextInput()
@@ -748,15 +749,18 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
             selectionAnchor = word
             scrollView?.isScrollEnabled = false
             setSelection(TextSelection(spineIndex: hit.spineIndex, range: word))
+            loupe.begin(at: loupePoint(for: gesture, on: hit.index), in: view)
         case .changed:
             guard let anchor = selectionAnchor, let current = selection,
                   let hit = spread.nearestCharacter(to: point, inSpine: current.spineIndex),
                   let chapter = session.paginatedChapter(current.spineIndex) else { return }
             let word = chapter.wordRange(at: hit.index)
             setSelection(TextSelection(spineIndex: current.spineIndex, range: NSUnionRange(anchor, word)))
+            loupe.move(to: loupePoint(for: gesture, on: hit.index))
         case .ended, .cancelled, .failed:
             scrollView?.isScrollEnabled = !flipsPages
             selectionAnchor = nil
+            loupe.end()
             if gesture.state == .ended, selection != nil { presentMenu() }
         default:
             break
@@ -769,6 +773,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         case .began:
             editMenu.dismissMenu()
             scrollView?.isScrollEnabled = false
+            loupe.begin(at: loupePoint(for: gesture, on: handle.isStart ? current.range.location : NSMaxRange(current.range) - 1), in: view)
         case .changed:
             let point = view.convert(gesture.location(in: view), to: spread.view)
             guard let hit = spread.nearestCharacter(to: point, inSpine: current.spineIndex) else { return }
@@ -781,12 +786,25 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
                 current.range = NSRange(location: current.range.location, length: newEnd - current.range.location)
             }
             setSelection(current)
+            loupe.move(to: loupePoint(for: gesture, on: handle.isStart ? current.range.location : NSMaxRange(current.range) - 1))
         case .ended, .cancelled, .failed:
             scrollView?.isScrollEnabled = !flipsPages
+            loupe.end()
             if selection != nil { presentMenu() }
         default:
             break
         }
+    }
+
+    /// Where the magnifier looks while `gesture` selects character `index` of the selection's chapter.
+    private func loupePoint(for gesture: UIGestureRecognizer, on index: Int) -> CGPoint {
+        let character = selection.flatMap { selection in
+            currentSpread.flatMap { spread in
+                spread.rects(for: TextSelection(spineIndex: selection.spineIndex, range: NSRange(location: index, length: 1)))
+                    .first.map { spread.view.convert($0, to: view) }
+            }
+        }
+        return SelectionLoupe.point(finger: gesture.location(in: view), character: character)
     }
 
     private func setSelection(_ new: TextSelection?) {
@@ -794,6 +812,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         currentSpread?.selection = new
         layoutHandles()
         if new == nil { offeredPassage = nil }
+        if new == nil { loupe.end() }  // a page turned or laid out anew under the finger
         if new == nil, selectionInput.isFirstResponder {
             selectionInput.withdraw()
             becomeFirstResponder()

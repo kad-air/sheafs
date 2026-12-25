@@ -462,7 +462,9 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     the tapped page's side is stale. Its buttons and caption keep clear of `CoverCamera` like the
     running head; `ImageViewerTests`, `scripts/check-image-viewer`; text
     SELECTION: a long press selects the word under the finger and grows by words while it moves,
-    two `SelectionHandleView`s then adjust it by characters, a `UIEditMenuInteraction` offers
+    two `SelectionHandleView`s then adjust it by characters, the system magnifier over the line being
+    selected while the finger is down in either (`SelectionLoupe`, a `UITextLoupeSession`: UIKit shows
+    one by itself only in its own text views), a `UIEditMenuInteraction` offers
     Highlight / Note / Ask (Ask About the Book on and available, `Reader/Ask/` below) / Color /
     Copy / Share / Look Up; the selection lives in `PagerController`, the
     spread only provides geometry and the `PageView`s draw it; a tap, a page turn or a layout
