@@ -767,7 +767,9 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     page N" stop with the printed page's first words painted like a search hit. A photo is tried in all
     four orientations; frames turn when hardly a word is read. The preview shows the WHOLE frame
     (`.resizeAspect`): text off its edges would be found without being seen. Nothing is stored. The
-    simulator has no camera: that path can only be checked on a device. `FindPageTests`,
+    simulator has no camera: that path can only be checked on a device. The sheet is presented BY the
+    model (`.sheet(item: $shownFindPage)`): with a Bool and `if let findPage` in the closure it opened
+    blank, the closure keeping the nil of before. `FindPageTests`,
     `scripts/check-find-page`.
   - `Reader/ScreenAwake` — "Keep screen awake" (`ReaderSettings.screenAwake`: Off, 2, 5 (default),
     10, 30 minutes). `ScreenAwake` sets `isIdleTimerDisabled` while the reader is in use and gives it

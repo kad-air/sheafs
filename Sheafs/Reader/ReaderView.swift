@@ -117,9 +117,11 @@ struct ReaderView: View {
     @State private var searchAfterContents = false
     /// The searched query's hits in the chapter jumped to, painted until the next turn or tap.
     @State private var foundMarks: [HighlightMark] = []
-    @State private var showFindPage = false
     /// Find My Page (`FindPageModel`), made the first time it opens; kept for its index of the book.
     @State private var findPage: FindPageModel?
+    /// `findPage` while its sheet is up. The sheet is presented BY the model: with a Bool beside it,
+    /// `findPage` is read only in the sheet's closure, which then saw the nil of before (a blank sheet).
+    @State private var shownFindPage: FindPageModel?
     /// The picture open full screen, if any.
     @State private var viewedImage: ViewedImage?
     /// Marking up the pages with PencilKit (the toolbar's Markup button; Done ends it).
@@ -232,12 +234,10 @@ struct ReaderView: View {
                 }
             }
         }
-        .sheet(isPresented: $showFindPage) {
-            if let findPage {
-                FindPageView(model: findPage) { match in
-                    showFindPage = false
-                    jump(to: match)
-                }
+        .sheet(item: $shownFindPage) { model in
+            FindPageView(model: model) { match in
+                shownFindPage = nil
+                jump(to: match)
             }
         }
         .sheet(item: $editingAnnotation) { annotation in
@@ -602,7 +602,7 @@ struct ReaderView: View {
     /// the foreground stops them, so Control Center's volume works and they re-arm on return.
     private var volumeButtonsArmed: Bool {
         (settings.volumeButtonsTurn || volumeProbeRequested) && scenePhase == .active && session?.isReady == true && regions != nil
-            && !showContents && !showAppearance && !showSearch && !showFindPage && footnote == nil && editingAnnotation == nil && !pagerSheet
+            && !showContents && !showAppearance && !showSearch && shownFindPage == nil && footnote == nil && editingAnnotation == nil && !pagerSheet
             && viewedImage == nil
     }
 
@@ -614,7 +614,7 @@ struct ReaderView: View {
     private func armVolumeButtons(_ armed: Bool) {
         VolumeLog.shared.note("armed=\(armed): setting=\(settings.volumeButtonsTurn) scene=\(scenePhase) "
             + "ready=\(session?.isReady == true) regions=\(regions != nil) contents=\(showContents) "
-            + "appearance=\(showAppearance) search=\(showSearch) findPage=\(showFindPage) ask=\(showAsk) footnote=\(footnote != nil) note=\(editingAnnotation != nil) "
+            + "appearance=\(showAppearance) search=\(showSearch) findPage=\(shownFindPage != nil) ask=\(showAsk) footnote=\(footnote != nil) note=\(editingAnnotation != nil) "
             + "systemSheet=\(pagerSheet) image=\(viewedImage != nil)")
         guard armed else {
             volumeButtons.stop()
@@ -1075,7 +1075,7 @@ struct ReaderView: View {
         findPage = model
         model.begin()
         clearForSheet()
-        showFindPage = true
+        shownFindPage = model
     }
 
     private func openSearch() {

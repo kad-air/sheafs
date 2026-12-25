@@ -8,7 +8,7 @@ import os
 /// (`PhotoText`) and looks it up in this one (`PageFinder`, whose index is built once, off the main
 /// actor, when the sheet first opens). Lives as long as the reader. Everything stays on the device.
 @Observable
-final class FindPageModel {
+final class FindPageModel: Identifiable {
     enum Status: Equatable {
         /// Pointing the camera; what the last frames held.
         case looking(Sight)
