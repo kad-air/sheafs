@@ -19,8 +19,9 @@ synthetic book with placeholder text; `opds-feed.xml` is a snapshot of a self-ho
 
 ## Fonts
 
-The app bundles these reading fonts, unmodified as Google Fonts builds them (static instances), each under the
-SIL Open Font License 1.1. The license texts are in `Sheafs/Resources/Fonts/` and in the app under
+The app bundles these reading fonts, as Google Fonts builds them (static instances), each under the
+SIL Open Font License 1.1. Literata and EB Garamond are modified: `scripts/tighten-fonts` sets their line
+metrics (ascent, descent); glyphs and widths are untouched. The license texts are in `Sheafs/Resources/Fonts/` and in the app under
 Settings → About → Font Licenses.
 
 - Literata, Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)

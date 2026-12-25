@@ -161,7 +161,7 @@ enum Typesetter {
                     let descriptor = font.fontDescriptor.addingAttributes([.featureSettings: features])
                     font = UIFont(descriptor: descriptor, size: font.pointSize)
                 } else if run.style.contains(.boldAsSmallCaps), !bold {
-                    // Georgia, Palatino, Charter: the feature does nothing, and the
+                    // Georgia, Palatino, Charter, Athelas: the feature does nothing, and the
                     // stylesheet took the bold away for it. Draw what the markup asked for.
                     font = style.font.font(size: fontSize, bold: true, italic: italic)
                 }

@@ -36,7 +36,7 @@ struct FontTests {
     static let smallCaps: [ReaderFont: Bool] = [
         .newYork: true, .georgia: false, .palatino: false, .charter: false, .iowan: true,
         .baskerville: true, .sanFrancisco: true, .avenir: true,
-        .literata: true, .ebGaramond: true, .atkinson: false, .athelas: true,
+        .literata: true, .ebGaramond: true, .atkinson: false, .athelas: false,
     ]
 
     @Test(arguments: ReaderFont.allCases)
@@ -76,6 +76,16 @@ struct FontTests {
         guard ReaderFont.bundled.contains(font) else { return }
         let text = try #require(FontLicensesView.license(of: font))
         #expect(text.contains("SIL OPEN FONT LICENSE") && text.hasPrefix("Copyright"))
+    }
+
+    /// The reader's line spacing multiplies the font's own line height, so a bundled font with a
+    /// tall one reads as loosely set (`scripts/tighten-fonts`). New York's is 1.19 em.
+    @Test(arguments: ReaderFont.bundled)
+    func bundledFontsAreNotLooselySet(_ font: ReaderFont) {
+        for face in [font.font(size: 20), font.font(size: 20, bold: true), font.font(size: 20, italic: true)] {
+            let em = face.lineHeight / 20
+            #expect(em > 1.15 && em < 1.32, "\(face.fontName): \(em) em")
+        }
     }
 
     /// EB Garamond is drawn larger, once: a run that goes bold for want of small caps, a raised

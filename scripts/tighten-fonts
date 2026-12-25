@@ -1,0 +1,37 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["fonttools>=4.50"]
+# ///
+# Sets the line metrics of two bundled reading fonts (Sheafs/Resources/Fonts), in place; run it again
+# after replacing their files. The reader's line spacing multiplies a font's OWN line height, and these
+# two leave room for stacked diacritics: at 1.4 a line of Literata took 39.5 pt where New York takes
+# 31.7 (19 pt text). Only ascent, descent and gap change, never a glyph or an advance width. Neither
+# font has a Reserved Font Name, so the Open Font License lets the changed files keep their names.
+# Fails if an accented capital or a descender of ordinary text would leave the line.
+import glob, os, sys
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.ttLib import TTFont
+
+FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Sheafs/Resources/Fonts")
+METRICS = {"Literata": (950, -270), "EBGaramond": (865, -290)}  # ascent, descent per 1000 em
+
+for family, (ascent, descent) in METRICS.items():
+    files = sorted(glob.glob(os.path.join(FONTS, f"{family}-*.ttf")))
+    if len(files) != 4:
+        sys.exit(f"tighten-fonts: FAIL, {len(files)} {family} files, expected 4")
+    for path in files:
+        font = TTFont(path, recalcTimestamp=False)
+        if font["head"].unitsPerEm != 1000:
+            sys.exit(f"tighten-fonts: FAIL, {path} is not 1000 units per em")
+        glyphs, cmap = font.getGlyphSet(), font.getBestCmap()
+        for character in "bdfhklHÉÅgjpqyQç,;":
+            pen = BoundsPen(glyphs)
+            glyphs[cmap[ord(character)]].draw(pen)
+            if pen.bounds[1] < descent or pen.bounds[3] > ascent:
+                sys.exit(f"tighten-fonts: FAIL, {character} {pen.bounds} leaves the line in {path}")
+        hhea, os2 = font["hhea"], font["OS/2"]
+        hhea.ascent, hhea.descent, hhea.lineGap = ascent, descent, 0
+        os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = ascent, descent, 0
+        font.save(path)
+        print(f"{os.path.basename(path)}: line {(ascent - descent) / 1000:.3f} em")
