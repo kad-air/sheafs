@@ -147,11 +147,12 @@ enum Typesetter {
             let mono = UIFont.monospacedSystemFont(ofSize: size * 0.92, weight: bold ? .semibold : .regular)
             attrs[.font] = italic ? UIFont(descriptor: mono.fontDescriptor.withSymbolicTraits(.traitItalic) ?? mono.fontDescriptor, size: size * 0.92) : mono
         } else {
-            var font = style.font.font(size: size, bold: bold, italic: italic)
+            var fontSize = size
             if run.style.contains(.superscript) || run.style.contains(.subscript) {
-                font = style.font.font(size: size * 0.68, bold: bold, italic: italic)
+                fontSize = size * 0.68
                 attrs[.baselineOffset] = run.style.contains(.superscript) ? size * 0.36 : -size * 0.12
             }
+            var font = style.font.font(size: fontSize, bold: bold, italic: italic)
             if run.style.contains(.smallCaps) {
                 if hasSmallCaps(font) {
                     let features: [[UIFontDescriptor.FeatureKey: Int]] = [[
@@ -160,9 +161,9 @@ enum Typesetter {
                     let descriptor = font.fontDescriptor.addingAttributes([.featureSettings: features])
                     font = UIFont(descriptor: descriptor, size: font.pointSize)
                 } else if run.style.contains(.boldAsSmallCaps), !bold {
-                    // Georgia, Palatino, Charter, Times: the feature does nothing, and the
+                    // Georgia, Palatino, Charter, Athelas: the feature does nothing, and the
                     // stylesheet took the bold away for it. Draw what the markup asked for.
-                    font = style.font.font(size: font.pointSize, bold: true, italic: italic)
+                    font = style.font.font(size: fontSize, bold: true, italic: italic)
                 }
             }
             attrs[.font] = font

@@ -5,8 +5,8 @@ SwiftUI, TextKit and Foundation only. No web views, no third-party dependencies.
 
 Website: https://kad-air.github.io/sheafs/ (the `docs/` folder, published by GitHub Pages).
 
-- **Reads EPUB 2 and 3** with the system's own typography: New York, Georgia, Palatino, Charter and
-  friends, paper / sepia / night / black themes, adjustable size, leading and margins, justified or
+- **Reads EPUB 2 and 3** in twelve typefaces: iOS's own (New York, Georgia, Palatino, Charter and
+  friends) plus Literata, EB Garamond and Atkinson Hyperlegible Next, bundled under the SIL Open Font License, paper / sepia / night / black themes, adjustable size, leading and margins, justified or
   ragged, hyphenation. Chapters are paginated like a book, not scrolled. The book's own stylesheets
   are honoured, tables are laid out as tables, and a double-tap opens a picture full screen.
 - **Highlights, notes and bookmarks**, shareable as Markdown. Search inside a book, and share a

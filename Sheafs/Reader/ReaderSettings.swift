@@ -20,25 +20,49 @@ enum ReaderTheme: String, CaseIterable, Codable, Identifiable {
 }
 
 enum ReaderFont: String, CaseIterable, Codable, Identifiable {
-    case newYork, georgia, palatino, charter, iowan, baskerville, times, sanFrancisco, avenir
+    case newYork, literata, georgia, palatino, charter, iowan, athelas, baskerville, ebGaramond, sanFrancisco, avenir, atkinson
     var id: Self { self }
 
     var title: String {
         switch self {
         case .newYork: "New York"
+        case .literata: "Literata"
         case .georgia: "Georgia"
         case .palatino: "Palatino"
         case .charter: "Charter"
         case .iowan: "Iowan Old Style"
+        case .athelas: "Athelas"
         case .baskerville: "Baskerville"
-        case .times: "Times New Roman"
+        case .ebGaramond: "EB Garamond"
         case .sanFrancisco: "San Francisco"
         case .avenir: "Avenir Next"
+        case .atkinson: "Atkinson Hyperlegible Next"
         }
     }
 
-    /// A font of this family at `size`, with optional traits. Falls back to the system serif.
+    /// The families the app carries itself (Resources/Fonts, registered by `UIAppFonts` in
+    /// project.yml), all under the SIL Open Font License, whose text ships beside them as
+    /// `<licenseFile>.txt` and shows in Settings → About. Every other family is iOS's own.
+    nonisolated static let bundled: [ReaderFont] = [.literata, .ebGaramond, .atkinson]
+
+    /// The bundled licence's file name, nil for iOS's own fonts.
+    nonisolated var licenseFile: String? {
+        switch self {
+        case .literata: "Literata-OFL"
+        case .ebGaramond: "EBGaramond-OFL"
+        case .atkinson: "AtkinsonHyperlegibleNext-OFL"
+        default: nil
+        }
+    }
+
+    /// EB Garamond keeps its Renaissance proportions: its lower case is 0.40 em tall where most of
+    /// the others are 0.45 to 0.51, so at the same size it read as a size or two smaller.
+    nonisolated var sizeScale: CGFloat { self == .ebGaramond ? 1.12 : 1 }
+
+    /// A font of this family at the reader's `size` (drawn at `size` × `sizeScale`: never pass a
+    /// `pointSize` back in), with optional traits. A family that isn't there falls back to the system font.
     nonisolated func font(size: CGFloat, bold: Bool = false, italic: Bool = false) -> UIFont {
+        let size = size * sizeScale
         var traits: UIFontDescriptor.SymbolicTraits = []
         if bold { traits.insert(.traitBold) }
         if italic { traits.insert(.traitItalic) }
@@ -57,14 +81,17 @@ enum ReaderFont: String, CaseIterable, Codable, Identifiable {
     nonisolated var familyName: String {
         switch self {
         case .newYork: "New York"
+        case .literata: "Literata"
         case .georgia: "Georgia"
         case .palatino: "Palatino"
         case .charter: "Charter"
         case .iowan: "Iowan Old Style"
+        case .athelas: "Athelas"
         case .baskerville: "Baskerville"
-        case .times: "Times New Roman"
+        case .ebGaramond: "EB Garamond"
         case .sanFrancisco: "San Francisco"
         case .avenir: "Avenir Next"
+        case .atkinson: "Atkinson Hyperlegible Next"
         }
     }
 }
@@ -162,7 +189,9 @@ final class ReaderSettings {
 
     struct Stored: Codable {
         var theme = ReaderTheme.system
-        var font = ReaderFont.newYork
+        /// A `ReaderFont.rawValue` every build knows (`legacyFont`): builds up to 0.3 decode this as
+        /// their own enum, and a font they don't have would fail the decode and reset every setting.
+        var font = ReaderFont.newYork.rawValue
         var fontSize = 19.0
         var lineHeight = 1.4
         /// The one margin from before there were three (`sideMargin`, `gutter`, `verticalMargin`):
@@ -192,6 +221,8 @@ final class ReaderSettings {
         /// `ReaderOrientation.rawValue`. A String, not the enum, for the same reason as
         /// `screenAwakeMinutes`: a value a later build adds must not fail the whole decode here.
         var orientation: String?
+        /// The font as chosen, `ReaderFont.rawValue`; wins over `font`, which older builds read.
+        var typeface: String?
     }
 
     init() {
@@ -200,7 +231,7 @@ final class ReaderSettings {
         theme = stored.theme
         lightTheme = stored.lightTheme.flatMap { $0 == .system ? nil : $0 } ?? .paper
         darkTheme = stored.darkTheme.flatMap { $0 == .system ? nil : $0 } ?? .night
-        font = stored.font
+        font = Self.font(stored)
         fontSize = stored.fontSize
         lineHeight = stored.lineHeight
         let margins = Self.margins(stored)
@@ -227,14 +258,14 @@ final class ReaderSettings {
     }
 
     private func save() {
-        let stored = Stored(theme: theme, font: font, fontSize: fontSize, lineHeight: lineHeight, margin: sideMargin,
+        let stored = Stored(theme: theme, font: Self.legacyFont(font), fontSize: fontSize, lineHeight: lineHeight, margin: sideMargin,
                             justified: justified, hyphenate: hyphenate, paragraphStyle: paragraphStyle,
                             keepScreenAwake: screenAwake != .off, tapToTurn: tapToTurn, highlightColor: highlightColor,
                             pageTurn: pageTurn, volumeButtonsTurn: volumeButtonsTurn,
                             lightTheme: lightTheme, darkTheme: darkTheme, askEnabled: askEnabled,
                             screenAwakeMinutes: screenAwake.rawValue,
                             sideMargin: sideMargin, gutter: gutter, verticalMargin: verticalMargin,
-                            orientation: orientation.rawValue)
+                            orientation: orientation.rawValue, typeface: font.rawValue)
         if let data = try? JSONEncoder().encode(stored) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
@@ -251,6 +282,20 @@ final class ReaderSettings {
     /// build's) follows the device, as the reader always did.
     static func orientation(_ stored: String?) -> ReaderOrientation {
         stored.flatMap(ReaderOrientation.init(rawValue:)) ?? .device
+    }
+
+    /// The stored font. One this build doesn't have (Times New Roman, dropped in 0.4, or a later
+    /// build's) becomes New York, and nothing else in the settings is lost.
+    static func font(_ stored: Stored) -> ReaderFont {
+        ReaderFont(rawValue: stored.typeface ?? stored.font) ?? .newYork
+    }
+
+    /// What the old `font` key says: the font itself where builds up to 0.3 have it, else New York.
+    static func legacyFont(_ font: ReaderFont) -> String {
+        switch font {
+        case .literata, .athelas, .ebGaramond, .atkinson: ReaderFont.newYork.rawValue
+        default: font.rawValue
+        }
     }
 
     /// The three margins as saved, else (settings saved while there was ONE margin) what that one
