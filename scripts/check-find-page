@@ -13,6 +13,7 @@ fail() { echo "FIND PAGE CHECK FAILED: $*" >&2; exit 1; }
 SIM=${SIM:-iPhone Duo}
 DD=${DERIVED_DATA:-/tmp/sheafs-derived}
 OUT=${OUT:-/tmp/sheafs-find-page}
+HINGE=scripts/hinge/hinge
 PAGES=(136 300)
 WORK=$(mktemp -d)
 CONSOLE_PID=""
@@ -56,6 +57,8 @@ cp Packages/SheafsKit/Tests/SheafsKitTests/Fixtures/pride-epub2.epub "$DATA/Docu
 xcrun simctl launch "$UDID" io.sheafs.reader >/dev/null            # imports Documents/ (dedupes)
 sleep 4
 finish
+"$HINGE" -d "$UDID" orient portrait
+"$HINGE" -d "$UDID" 0 >/dev/null   # the cover display: one page, one folio
 
 for page in "${PAGES[@]}"; do
   for kind in page spread sideways; do
@@ -77,7 +80,7 @@ for page in "${PAGES[@]}"; do
       finish
     done
     [[ -n $jump ]] || fail "$name.png: not found (console: $OUT/$name.log)"
-    xcrun simctl io "$UDID" screenshot "$OUT/$name-found.png" >/dev/null 2>&1 || fail "screenshot $name"
+    xcrun simctl io "$UDID" screenshot --display=primary "$OUT/$name-found.png" >/dev/null 2>&1 || fail "screenshot $name"
     finish
     [[ $jump == *"(page $page)"* ]] || fail "$name.png: $jump, expected print page $page"
     shown=$(sed -n '/^\[find-page\] jump/,$p' "$OUT/$name.log" | grep -a '^\[folio\]' | tail -1 | tr -d '\r' || true)
