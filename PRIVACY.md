@@ -14,6 +14,10 @@ text, your questions and the answers are processed on your device and are not se
 answers and the chapter summaries it makes along the way are saved on your device with the book and
 deleted with it.
 
+**Find My Page** uses the camera, or a photo you choose, to find the page of your printed book in the
+e-book. The text is read on your device; the picture is not saved or sent to anyone. Sheafs sees only
+the photo you pick, not your photo library.
+
 ## What leaves your device, and only if you set it up
 
 - **OPDS catalogs.** When you add a catalog, Sheafs connects to the address you entered to browse it
@@ -31,4 +35,4 @@ Sheafs talks to no other servers. Those services' own privacy practices apply to
 
 Questions: open an issue at https://github.com/kad-air/sheafs/issues.
 
-Last updated: December 12, 2026.
+Last updated: December 25, 2026.

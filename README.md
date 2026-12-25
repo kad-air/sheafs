@@ -11,6 +11,8 @@ Website: https://kad-air.github.io/sheafs/ (the `docs/` folder, published by Git
   are honoured, tables are laid out as tables, and a double-tap opens a picture full screen.
 - **Highlights, notes and bookmarks**, shareable as Markdown. Search inside a book, and share a
   quote from the selection menu.
+- **Find My Page.** Switching from the paper copy? Point the camera at the page you are on, or choose
+  a photo of it, and the book opens there. The text is read on the device.
 - **Markup with Apple Pencil.** Underline, circle and scribble in the margin with the system's tool
   picker. A marking is anchored to the text it is on or beside, so it stays put when the page
   reflows (a fold, a rotation, a new font size). Pen marks are listed with your highlights and notes.

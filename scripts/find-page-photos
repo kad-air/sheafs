@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Makes "photos" of Pride and Prejudice's printed pages for scripts/check-find-page: the text its page
+list puts on a print page, set as a book page (running head, page number, hyphenated lines) in headless
+Chrome, lying at a slant on a table under uneven light.
+
+  scripts/find-page-photos <out folder> <print page>...
+      page-N.png      page N alone, a sliver of the page before it at the edge
+      spread-N.png    the open book at pages N and N + 1
+      sideways-N.png  page N, the photo turned a quarter
+  CHROME=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+"""
+import html, os, re, subprocess, sys, tempfile, zipfile
+import xml.etree.ElementTree as ET
+
+EPUB = os.path.join(os.path.dirname(__file__), "../Packages/SheafsKit/Tests/SheafsKitTests/Fixtures/pride-epub2.epub")
+CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+
+
+def print_pages():
+    """{label: paragraphs} for the print pages that start and end in one chapter file."""
+    with zipfile.ZipFile(EPUB) as archive:
+        ncx = ET.fromstring(archive.read("OEBPS/toc.ncx"))
+        targets = []
+        for target in (t for t in ncx.iter() if t.tag.endswith("pageTarget")):
+            label = next(e.text for e in target.iter() if e.tag.endswith("text")).strip().strip("{}")
+            source = next(e.get("src") for e in target.iter() if e.tag.endswith("content"))
+            targets.append((label, *source.split("#")))
+        files = {f: archive.read("OEBPS/" + f).decode() for f in {t[1] for t in targets}}
+    pages = {}
+    for (label, file, anchor), (_, next_file, next_anchor) in zip(targets, targets[1:]):
+        if file != next_file:
+            continue
+        text = files[file]
+        start, end = (text.rfind("<", 0, text.index(f'id="{a}"')) for a in (anchor, next_anchor))
+        paragraphs = [html.unescape(re.sub(r"\s+", " ", re.sub(r"\{\w+\}|<[^>]*>", "", p))).strip()
+                      for p in re.split(r"</p>", text[start:end])]
+        pages[label] = [p for p in paragraphs if p]
+    return pages
+
+
+def page(label, paragraphs, side):
+    body = "".join(f"<p>{html.escape(p)}</p>" for p in paragraphs)
+    return f'<div class="page {side}"><div class="head"><span>{label}</span> PRIDE AND PREJUDICE</div>{body}</div>'
+
+
+STYLE = """
+body { margin: 0; background: #5b4a3a; overflow: hidden; perspective: 2600px; }
+.book { display: flex; position: absolute; transform-origin: center; }
+.page { width: 760px; height: 1180px; padding: 70px 80px; box-sizing: border-box; overflow: hidden; background: #f3ecdc; color: #2a2521;
+        font: 25px/1.42 Georgia, "Times New Roman", serif; text-align: justify; hyphens: auto; }
+.page p { margin: 0; text-indent: 1.4em; }
+.head { text-align: center; font-size: 19px; letter-spacing: 2px; margin-bottom: 24px; }
+.left { box-shadow: inset -70px 0 60px -40px #0006; } .right { box-shadow: inset 70px 0 60px -40px #0006; }
+.light { position: absolute; inset: 0; background: linear-gradient(115deg, #fff2 0%, #0000 45%, #0007 100%); }
+"""
+
+
+def render(path, book, size, transform):
+    width, height = size
+    document = (f'<!doctype html><html lang="en"><meta charset="utf-8"><style>{STYLE}</style>'
+                f'<div class="book" style="{transform}">{book}</div><div class="light"></div></html>')
+    with tempfile.TemporaryDirectory() as folder:
+        source = os.path.join(folder, "photo.html")
+        with open(source, "w", encoding="utf-8") as f:
+            f.write(document)
+        result = subprocess.run([CHROME, "--headless=new", "--no-sandbox", "--hide-scrollbars", "--force-device-scale-factor=1.5",
+                                 f"--user-data-dir={folder}/profile", f"--window-size={width},{height}",
+                                 f"--screenshot={path}", "file://" + source], capture_output=True, text=True, timeout=90)
+    if not os.path.exists(path):
+        sys.exit(f"find-page-photos: Chrome wrote no {path}: {result.stderr[-300:]}")
+
+
+def main():
+    out, labels = os.path.abspath(sys.argv[1]), sys.argv[2:]
+    os.makedirs(out, exist_ok=True)
+    pages = print_pages()
+    for label in labels:
+        before, after = str(int(label) - 1), str(int(label) + 1)
+        for needed in (before, label, after):
+            if needed not in pages:
+                sys.exit(f"find-page-photos: print page {needed} isn't whole in one chapter file")
+        both = page(before, pages[before], "left") + page(label, pages[label], "right")
+        render(f"{out}/page-{label}.png", both, (900, 1300), "left:-640px; top:60px; transform: rotateX(9deg) rotate(3deg)")
+        spread = page(label, pages[label], "left") + page(after, pages[after], "right")
+        render(f"{out}/spread-{label}.png", spread, (1640, 1300), "left:60px; top:60px; transform: rotateX(8deg) rotate(-2.5deg)")
+        render(f"{out}/sideways-{label}.png", page(label, pages[label], "right"), (1300, 900),
+               "left:270px; top:-140px; transform: rotate(87deg)")
+
+
+if __name__ == "__main__":
+    main()

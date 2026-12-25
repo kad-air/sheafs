@@ -94,6 +94,8 @@ targets:
         # The share sheet's Save Image (a quote card, QuoteShare) needs it: without it the system
         # leaves Save Image out of the sheet.
         NSPhotoLibraryAddUsageDescription: Sheafs saves the quote cards you share to your photo library.
+        # Find My Page: the camera over a page of the printed book.
+        NSCameraUsageDescription: Sheafs reads the page you point the camera at to find your place in the book. The picture stays on your device and isn't kept.
         # sheafs://open?book=<uuid>, the widget's tap (SheafsLink)
         CFBundleURLTypes:
           - CFBundleURLName: io.sheafs.reader
