@@ -17,15 +17,20 @@ nonisolated struct PassageEntity: AppEntity, Transferable {
     static let defaultQuery = PassageQuery()
 
     let id: String
-    @Property(title: "Text") var text: String
-    @Property(title: "Book") var bookTitle: String
-    @Property(title: "Author") var author: String?
+    // Computed over constants: `@Property` is mutable storage, which a nonisolated struct can't have
+    // under the app's MainActor default isolation (it doesn't compile).
+    private let passageText: String
+    private let passageBook: String
+    private let passageAuthor: String?
+    @ComputedProperty(title: "Text") var text: String { passageText }
+    @ComputedProperty(title: "Book") var bookTitle: String { passageBook }
+    @ComputedProperty(title: "Author") var author: String? { passageAuthor }
 
     init(id: String, text: String, bookTitle: String, author: String?) {
         self.id = id
-        self.text = text
-        self.bookTitle = bookTitle
-        self.author = author
+        passageText = text
+        passageBook = bookTitle
+        passageAuthor = author
     }
 
     var displayRepresentation: DisplayRepresentation {
