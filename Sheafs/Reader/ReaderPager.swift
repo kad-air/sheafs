@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import UIKit
 import os
@@ -142,6 +143,8 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
     /// The selected text as a read-only `UITextInput`, first responder while the menu is up: iOS's
     /// own Ask Siri item in the menu reads the selection from there, and only from a text input.
     let selectionInput = SelectionTextInput()
+    /// The same text as an app entity, which the pages' view is annotated with while it is selected.
+    private(set) var offeredPassage: PassageEntity?
     private lazy var editMenu = UIEditMenuInteraction(delegate: self)
     private weak var scrollView: UIScrollView?
     /// Double tap on a picture opens it. It only takes touches that land on a picture, so the
@@ -199,6 +202,18 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         selectPress = press
         view.addInteraction(editMenu)
         view.addSubview(selectionInput)
+        view.appEntityUIElementProvider = { [weak self] _, context in
+            guard let self, let element = selectionElement() else { return [] }
+            let wanted = context.requests.contains { request in
+                switch request {
+                case .selected: true
+                case .visible(let rect): rect.intersects(element.bounds)
+                @unknown default: false
+                }
+            }
+            PassageLog.logger.notice("view asked for its entities: selection \(wanted ? "given" : "not asked for", privacy: .public)")
+            return wanted ? [element] : []
+        }
         for handle in [startHandle, endHandle] {
             handle.isHidden = true
             handle.tintColor = palette.link
@@ -778,6 +793,7 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         selection = new
         currentSpread?.selection = new
         layoutHandles()
+        if new == nil { offeredPassage = nil }
         if new == nil, selectionInput.isFirstResponder {
             selectionInput.withdraw()
             becomeFirstResponder()
@@ -811,11 +827,30 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         view.bringSubviewToFront(endHandle)
     }
 
+    /// The selection as Siri sees it on the pages' view: its entity, where it is drawn, selected.
+    func selectionElement() -> AppEntityUIElement? {
+        guard let offeredPassage else { return nil }
+        let rects = selectionRects()
+        guard let bounds = rects.dropFirst().reduce(rects.first, { $0?.union($1) }) else { return nil }
+        return AppEntityUIElement(identifier: EntityIdentifier(for: PassageEntity.self, identifier: offeredPassage.id),
+                                  bounds: bounds, state: .init(isSelected: true))
+    }
+
+    private func offerPassage(_ selection: TextSelection, text: String) {
+        let range = selection.range
+        let passage = PassageEntity(id: "\(session.book.id.uuidString)/\(selection.spineIndex)/\(range.location)+\(range.length)",
+                                    text: text, bookTitle: session.book.title, author: session.book.author)
+        OfferedPassages.offer(passage)
+        offeredPassage = passage
+    }
+
     private func presentMenu() {
         let rects = selectionRects()
         guard let union = rects.dropFirst().reduce(rects.first, { $0?.union($1) }) else { return }
-        // The first responder is what the menu's Ask Siri item reads the selection from.
-        let text = trimmedSelection()?.1 ?? ""
+        // Ask Siri's two ways to the selection: the entity on this view, and the first responder's text.
+        let trimmed = trimmedSelection()
+        let text = trimmed?.1 ?? ""
+        if let trimmed, !text.isEmpty { offerPassage(trimmed.0, text: text) } else { offeredPassage = nil }
         if selectionInput.offer(text, lineRects: rects) {
             log.notice("selection offered to the system: \(text.utf16.count) UTF-16 units")
         } else {

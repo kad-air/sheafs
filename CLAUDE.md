@@ -458,7 +458,12 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     `SelectionTextInput` is: a read-only `UITextInput` view over the selection whose whole text is
     the selected text as Copy quotes it, empty `inputView` (no keyboard), not editable, no touches;
     clearing the selection hands first responder back to the pager. `SelectionTextInputTests` asks
-    UIKit's own lookup on a real pager in a window, and fails if UIKit drops that method),
+    UIKit's own lookup on a real pager in a window, and fails if UIKit drops that method. That
+    alone was still reported to give Siri nothing on a phone, so the pager's view also takes Apple's
+    documented route: `appEntityUIElementProvider` answers with the selection as a `PassageEntity`
+    (selected, `Transferable` as plain text; `OfferedPassages` keeps the last 8 so Siri can resolve
+    one after the selection clears). Category `siri` in the unified log says which of view, query
+    and export the system called; only a device can show it),
     `AnnotationViews` (`AnnotationEditorView`: colour, underline, note, show in
     book, delete; `NotesListView`: the Notes segment of the contents sheet, share as Markdown),
     `BookSearchView` (`BookSearchModel`, owned by `ReaderView` for the reader's life: builds the
