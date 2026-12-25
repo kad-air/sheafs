@@ -1,3 +1,4 @@
+import AppIntents
 import Testing
 import UIKit
 import SwiftUI
@@ -71,6 +72,18 @@ struct SelectionTextInputTests {
         #expect(try Self.assistantText(from: controller.view) == copied)
         #expect(try Self.assistantText(from: controller) == copied)
 
+        // The documented route: the pages' view is annotated with the selection as an app entity,
+        // which resolves by its id and hands over the same text.
+        #expect(controller.view.appEntityUIElementProvider != nil)
+        let element = try #require(controller.selectionElement(), "the view offers no entity for the selection")
+        #expect(element.state.isSelected)
+        #expect(!element.bounds.isEmpty && controller.view.bounds.contains(element.bounds))
+        let offered = try #require(controller.offeredPassage)
+        #expect(element.identifier == EntityIdentifier(for: PassageEntity.self, identifier: offered.id))
+        let passage = try #require(try await PassageQuery().entities(for: [offered.id]).first)
+        #expect(passage.text == copied && passage.bookTitle == "Alice")
+        #expect(try await Self.exportedText(of: passage) == copied)
+
         // Read-only and no keyboard.
         #expect(input.inputView?.bounds.height == 0)
         #expect(!input.isEditable)
@@ -87,6 +100,18 @@ struct SelectionTextInputTests {
         #expect(!input.isFirstResponder)
         #expect(controller.isFirstResponder)
         #expect(try Self.assistantText(from: controller.view) == nil)
+        #expect(controller.selectionElement() == nil)
+        // Siri may resolve the passage after the selection is gone.
+        #expect(try await PassageQuery().entities(for: [offered.id]).count == 1)
+    }
+
+    /// The passage's text as another process would load it.
+    static func exportedText(of passage: PassageEntity) async throws -> String {
+        let provider = NSItemProvider()
+        provider.register(passage)
+        return try await withCheckedThrowingContinuation { continuation in
+            _ = provider.loadTransferable(type: String.self) { continuation.resume(with: $0) }
+        }
     }
 
     /// The `UITextInput` arithmetic over the offered text, in UTF-16 units (an emoji is two).
