@@ -14,7 +14,7 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 
 FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Sheafs/Resources/Fonts")
-METRICS = {"Literata": (950, -270), "EBGaramond": (865, -290)}  # ascent, descent per 1000 em
+METRICS = {"Literata": (975, -270), "EBGaramond": (865, -298)}  # ascent, descent per 1000 em
 
 for family, (ascent, descent) in METRICS.items():
     files = sorted(glob.glob(os.path.join(FONTS, f"{family}-*.ttf")))
