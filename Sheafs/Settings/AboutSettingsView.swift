@@ -41,6 +41,9 @@ struct AboutSettingsView: View {
                 .accessibilityElement(children: .combine)
             }
             Section {
+                NavigationLink("Font Licenses") { FontLicensesView() }
+            }
+            Section {
                 NavigationLink("Volume Button Log") { VolumeLogView() }
             } footer: {
                 Text("What the volume-button page turner saw since the app started.")
@@ -70,6 +73,27 @@ struct AboutSettingsView: View {
 
     private func info(_ key: String) -> String? {
         Bundle.main.object(forInfoDictionaryKey: key) as? String
+    }
+}
+
+/// The licences of the fonts the app carries, which the SIL Open Font License asks to go with them.
+struct FontLicensesView: View {
+    var body: some View {
+        List(ReaderFont.bundled) { font in
+            Section(font.title) {
+                Text(Self.license(of: font) ?? "The license file is missing from this build.")
+                    .font(.footnote)
+                    .textSelection(.enabled)
+            }
+        }
+        .navigationTitle("Font Licenses")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    static func license(of font: ReaderFont) -> String? {
+        font.licenseFile
+            .flatMap { Bundle.main.url(forResource: $0, withExtension: "txt") }
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     }
 }
 

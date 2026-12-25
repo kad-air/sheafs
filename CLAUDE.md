@@ -19,7 +19,7 @@ scripts/site-shots [name]...      # docs/assets/shots/*.png: the RAW screenshots
                                   #   frames (book, pair, tabletop, phone, iPad), transparent, no copy; needs Chrome
 scripts/check-site [--render]     # the marketing site in docs/ (GitHub Pages, served from main at
                                   #   https://kad-air.github.io/sheafs/): links and assets resolve, meta/OG tags,
-                                  #   the page's counts ("nine typefaces", "five highlight colors") against the
+                                  #   the page's counts ("twelve typefaces", "five highlight colors") against the
                                   #   enums in the code, asset weight; --render screenshots it with headless Chrome
 scripts/check-auto-theme          # end to end on a simulator (SIM="iPhone Duo"): theme Automatic follows
                                   #   live Light/Dark flips, incl. the user's own Light/Dark picks (Sepia /
@@ -294,7 +294,7 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     at the offset where they stand (a note in a hidden `aside` doesn't fall back to offset 0).
     Small caps that replace the markup's bold (SE's `b, strong { font-variant: small-caps;
     font-weight: normal }`) carry `InlineStyle.boldAsSmallCaps`: `Typesetter.hasSmallCaps` reads
-    the face's features, and Georgia, Palatino, Charter and Times New Roman have none, so there the
+    the face's features, and Georgia, Palatino and Charter have none, so there the
     run is drawn BOLD instead of vanishing into plain roman (`FontTests` records each family). 🔴
     `text-align: justify`/`left` (and `align="justify"`) read as `.natural`: justification is the
     reader's setting, and `Typesetter` justifies a `.justified` block whatever it says. Not read:
@@ -567,7 +567,12 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     its own face; a popover from the panel, a pushed page from the sheet), not a `Menu`/menu
     `Picker`: system menus draw every item in the system font. `FontTests` checks every family is
     really installed (a missing one falls back to the system font without a word) and records
-    which have small caps. Blockquotes are NOT italicised by the typesetter (letters and epigraphs
+    which have small caps. Literata, EB Garamond and Atkinson Hyperlegible Next are BUNDLED
+    (`ReaderFont.bundled`: static faces in `Resources/Fonts`, listed under `UIAppFonts` in
+    `project.yml`, each with its OFL text, shown in About → Font Licenses). `font(size:)` scales EB
+    Garamond up (`sizeScale`), so never feed a `pointSize` back into it. 🔴 `Stored.font` holds only
+    names builds up to 0.3 know (`legacyFont`), the real choice is `typeface`: an unknown name in
+    `font` makes such a build reset every setting. Blockquotes are NOT italicised by the typesetter (letters and epigraphs
     are blockquotes; the book's markup and stylesheet say what in them is italic).
   - `Reader/OrientationLock.swift` — the reader's ORIENTATION (`ReaderSettings.orientation`: Follow
     Device (default; settings from before have no key and get it, so does an unknown value), Portrait,

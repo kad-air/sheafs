@@ -16,3 +16,14 @@ fixtures under the Project Gutenberg License that each file carries. `alice-epub
 `pride-epub2.epub`), the chapters and the license they carry untouched, as a catalog server's
 editor would change a file. `hub-fixture.epub` is a
 synthetic book with placeholder text; `opds-feed.xml` is a snapshot of a self-hosted catalog feed.
+
+## Fonts
+
+The app bundles these reading fonts, unmodified as Google Fonts builds them (static instances), each under the
+SIL Open Font License 1.1. The license texts are in `Sheafs/Resources/Fonts/` and in the app under
+Settings → About → Font Licenses.
+
+- Literata, Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)
+- EB Garamond, Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+- Atkinson Hyperlegible Next, Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+  (https://github.com/googlefonts/atkinson-hyperlegible-next)
