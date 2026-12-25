@@ -117,6 +117,11 @@ struct ReaderView: View {
     @State private var searchAfterContents = false
     /// The searched query's hits in the chapter jumped to, painted until the next turn or tap.
     @State private var foundMarks: [HighlightMark] = []
+    /// Find My Page (`FindPageModel`), made the first time it opens; kept for its index of the book.
+    @State private var findPage: FindPageModel?
+    /// `findPage` while its sheet is up. The sheet is presented BY the model: with a Bool beside it,
+    /// `findPage` is read only in the sheet's closure, which then saw the nil of before (a blank sheet).
+    @State private var shownFindPage: FindPageModel?
     /// The picture open full screen, if any.
     @State private var viewedImage: ViewedImage?
     /// Marking up the pages with PencilKit (the toolbar's Markup button; Done ends it).
@@ -227,6 +232,12 @@ struct ReaderView: View {
                     showSearch = false
                     jump(to: hit)
                 }
+            }
+        }
+        .sheet(item: $shownFindPage) { model in
+            FindPageView(model: model) { match in
+                shownFindPage = nil
+                jump(to: match)
             }
         }
         .sheet(item: $editingAnnotation) { annotation in
@@ -521,6 +532,8 @@ struct ReaderView: View {
         }
         .visibilityPriority(.high)
         ToolbarOverflowMenu {
+            Button("Find My Page", systemImage: "text.viewfinder") { openFindPage() }
+                .disabled(session?.isReady != true)
             Button("Sync Position Now", systemImage: "arrow.triangle.2.circlepath") {
                 Task { await syncNow() }
             }
@@ -589,7 +602,7 @@ struct ReaderView: View {
     /// the foreground stops them, so Control Center's volume works and they re-arm on return.
     private var volumeButtonsArmed: Bool {
         (settings.volumeButtonsTurn || volumeProbeRequested) && scenePhase == .active && session?.isReady == true && regions != nil
-            && !showContents && !showAppearance && !showSearch && footnote == nil && editingAnnotation == nil && !pagerSheet
+            && !showContents && !showAppearance && !showSearch && shownFindPage == nil && footnote == nil && editingAnnotation == nil && !pagerSheet
             && viewedImage == nil
     }
 
@@ -601,7 +614,7 @@ struct ReaderView: View {
     private func armVolumeButtons(_ armed: Bool) {
         VolumeLog.shared.note("armed=\(armed): setting=\(settings.volumeButtonsTurn) scene=\(scenePhase) "
             + "ready=\(session?.isReady == true) regions=\(regions != nil) contents=\(showContents) "
-            + "appearance=\(showAppearance) search=\(showSearch) ask=\(showAsk) footnote=\(footnote != nil) note=\(editingAnnotation != nil) "
+            + "appearance=\(showAppearance) search=\(showSearch) findPage=\(shownFindPage != nil) ask=\(showAsk) footnote=\(footnote != nil) note=\(editingAnnotation != nil) "
             + "systemSheet=\(pagerSheet) image=\(viewedImage != nil)")
         guard armed else {
             volumeButtons.stop()
@@ -893,6 +906,20 @@ struct ReaderView: View {
         }
     }
 
+    /// The place a page of the printed book was found at: the page that shows its first words, those
+    /// words painted until the next turn or tap.
+    private func jump(to match: PageMatch) {
+        guard let session else { return }
+        let target = session.pageStart(showing: match.opening.lowerBound, inSpine: match.spineIndex)
+        let folio = session.folio(at: ReadingLocation(spineIndex: match.spineIndex, textOffset: match.opening.lowerBound))
+        print("[find-page] jump to \(match.spineIndex):\(match.opening.lowerBound) (page \(folio ?? "-")) → page start \(target.spineIndex):\(target.textOffset)")
+        jump(to: target)
+        foundMarks = [HighlightMark(id: UUID(), spineIndex: match.spineIndex,
+                                    range: NSRange(location: match.opening.lowerBound, length: match.opening.count),
+                                    color: .yellow, isUnderline: false, isFound: true)]
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
     // MARK: Ask
 
     /// Ask runs (summarising finished chapters in the background) while it is on, the book is
@@ -1042,9 +1069,24 @@ struct ReaderView: View {
         return ReadingLimit(spineIndex: location.spineIndex, textOffset: location.textOffset)
     }
 
+    private func openFindPage() {
+        guard let session, session.isReady else { return }
+        let model = findPage ?? FindPageModel(session: session)
+        findPage = model
+        model.begin()
+        clearForSheet()
+        shownFindPage = model
+    }
+
     private func openSearch() {
         guard let session, session.isReady else { return }
         if search == nil { search = BookSearchModel(session: session) }
+        clearForSheet()
+        showSearch = true
+    }
+
+    /// Puts the bars and the floating panels away for a sheet whose result lands on the page.
+    private func clearForSheet() {
         // Beside the book Ask stays: the result lands on the book's side.
         let keepsAsk = askPaneWidth != nil
         if showAsk, !keepsAsk { dismissAsk() }
@@ -1052,7 +1094,6 @@ struct ReaderView: View {
             chromeVisible = false
             showQuickAppearance = false
         }
-        showSearch = true
     }
 
     private func goBack() {
@@ -1143,6 +1184,7 @@ struct ReaderView: View {
         goToFromLaunchArgument(session: fresh)
         openAppearanceFromLaunchArgument()
         searchFromLaunchArgument()
+        findPageFromLaunchArgument()
         askFromLaunchArgument()
         bookmarkFromLaunchArgument(session: fresh)
         openImageFromLaunchArgument(session: fresh)
@@ -1339,6 +1381,23 @@ struct ReaderView: View {
     }
 
     private static var searchArgumentConsumed = false
+
+    /// `-SheafsFindPage <image file>` opens Find My Page and reads that photo, as choosing it would
+    /// (a simulator has no camera); `-SheafsFindPage camera` only opens it. `[find-page]` lines.
+    private func findPageFromLaunchArgument() {
+        guard !Self.findPageArgumentConsumed else { return }
+        Self.findPageArgumentConsumed = true
+        guard let path = UserDefaults.standard.string(forKey: "SheafsFindPage"), !path.isEmpty else { return }
+        Task {
+            // The sheet needs the page laid out behind it, as when it is opened from the menu.
+            try? await Task.sleep(for: .seconds(2))
+            openFindPage()
+            guard path != "camera" else { return }
+            findPage?.read { try Data(contentsOf: URL(filePath: path)) }
+        }
+    }
+
+    private static var findPageArgumentConsumed = false
 
     /// `-SheafsAsk <question>` opens the Ask panel once the book is ready and asks it (whatever the
     /// setting says), printing the availability, the answer and its sources as `[ask]` lines, so a

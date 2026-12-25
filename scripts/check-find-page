@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# End-to-end check of Find My Page on a simulator, which has no camera: "photos" of Pride's printed
+# pages (scripts/find-page-photos: slanted, under uneven light) are read by the real app
+# (`-SheafsFindPage <file>`, what choosing a photo does) and must open the book at the print page
+# each shows, as the book's own page list numbers it: a lone page with a sliver of the facing one, an
+# open book (its left page) and a photo turned a quarter. The words the page starts with must be on
+# the page shown (`[folio]`, that page's folio or the one its first characters belong to).
+#   SIM="iPhone Duo" (default), DERIVED_DATA=/tmp/sheafs-derived (builds there, incrementally),
+#   NO_BUILD=1 (installs the last build), OUT=/tmp/sheafs-find-page (photos, screenshots, consoles, kept)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+fail() { echo "FIND PAGE CHECK FAILED: $*" >&2; exit 1; }
+SIM=${SIM:-iPhone Duo}
+DD=${DERIVED_DATA:-/tmp/sheafs-derived}
+OUT=${OUT:-/tmp/sheafs-find-page}
+HINGE=scripts/hinge/hinge
+PAGES=(136 300)
+WORK=$(mktemp -d)
+CONSOLE_PID=""
+mkdir -p "$OUT"
+
+UDID=$(xcrun simctl list devices available -j | python3 -I -c '
+import json, sys
+name = sys.argv[1]
+for runtime in json.load(sys.stdin)["devices"].values():
+    for d in runtime:
+        if d["name"] == name: print(d["udid"]); sys.exit()
+' "$SIM")
+[[ -n $UDID ]] || fail "no simulator named \"$SIM\""
+finish() {
+  [[ -n $CONSOLE_PID ]] && { kill "$CONSOLE_PID" >/dev/null 2>&1 || true; }
+  CONSOLE_PID=""
+  xcrun simctl terminate "$UDID" io.sheafs.reader >/dev/null 2>&1 || true
+}
+cleanup() {
+  local status=$?
+  finish
+  rm -rf "$WORK"
+  exit "$status"
+}
+trap cleanup EXIT
+
+python3 -I scripts/find-page-photos "$OUT" "${PAGES[@]}" || fail "no photos"
+xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+if [[ -z ${NO_BUILD:-} ]]; then
+  [[ -f Config/Signing.xcconfig ]] || cp Config/Signing.example.xcconfig Config/Signing.xcconfig
+  xcodegen generate --quiet
+  xcodebuild -project Sheafs.xcodeproj -scheme Sheafs -destination "platform=iOS Simulator,id=$UDID" \
+    -derivedDataPath "$DD" -quiet build >"$WORK/build.log" 2>&1 || { tail -n 30 "$WORK/build.log" >&2; fail "build"; }
+fi
+xcrun simctl install "$UDID" "$DD/Build/Products/Debug-iphonesimulator/Sheafs.app"
+finish
+DATA=$(xcrun simctl get_app_container "$UDID" io.sheafs.reader data)
+mkdir -p "$DATA/Documents"
+cp Packages/SheafsKit/Tests/SheafsKitTests/Fixtures/pride-epub2.epub "$DATA/Documents/"
+xcrun simctl launch "$UDID" io.sheafs.reader >/dev/null            # imports Documents/ (dedupes)
+sleep 4
+finish
+"$HINGE" -d "$UDID" orient portrait
+"$HINGE" -d "$UDID" 0 >/dev/null   # the cover display: one page, one folio
+
+for page in "${PAGES[@]}"; do
+  for kind in page spread sideways; do
+    name=$kind-$page
+    jump=""
+    for attempt in 1 2 3; do   # simctl sometimes never attaches the console after an install
+      : >"$WORK/console.log"
+      # From the start of the book each time, so the page shown is the photo's doing.
+      xcrun simctl launch --console-pty "$UDID" io.sheafs.reader -SheafsOpen Pride -SheafsGoTo 0.02 \
+        -SheafsFindPage "$OUT/$name.png" >"$WORK/console.log" 2>&1 &
+      CONSOLE_PID=$!
+      for _ in $(seq 1 80); do grep -aq '^\[find-page\] jump' "$WORK/console.log" && break; sleep 0.5; done
+      sleep 3
+      cp "$WORK/console.log" "$OUT/$name.log"
+      jump=$(grep -a '^\[find-page\] jump' "$WORK/console.log" | head -1 | tr -d '\r' || true)
+      [[ -n $jump ]] && break
+      grep -a '^\[find-page\]' "$WORK/console.log" || true
+      grep -aq '^\[find-page\] photo' "$WORK/console.log" && break   # it was read, and not found
+      finish
+    done
+    [[ -n $jump ]] || fail "$name.png: not found (console: $OUT/$name.log)"
+    xcrun simctl io "$UDID" screenshot --display=primary "$OUT/$name-found.png" >/dev/null 2>&1 || fail "screenshot $name"
+    finish
+    [[ $jump == *"(page $page)"* ]] || fail "$name.png: $jump, expected print page $page"
+    shown=$(sed -n '/^\[find-page\] jump/,$p' "$OUT/$name.log" | grep -a '^\[folio\]' | tail -1 | tr -d '\r' || true)
+    folio=$(sed -E 's/.*pages=\[[^]]*=([^] =]+)\].*/\1/' <<<"$shown")
+    [[ $folio == "$page" || $folio == "$((page - 1))" ]] || fail "$name.png: the page shown is \"$folio\": $shown"
+    echo "  ok: $name.png → print page $page (shown on the page with folio $folio)"
+  done
+done
+echo "FIND PAGE CHECK OK (photos, screenshots and consoles in $OUT)"

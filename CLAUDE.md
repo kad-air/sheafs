@@ -2,7 +2,7 @@
 
 Native EPUB reader for iPhone, iPad and the foldable iPhone Duo, iOS 27.0 and later. SwiftUI + TextKit + Foundation (plus
 Metal for the page flip, LinkPresentation for the share sheet's header, PencilKit for markup, WatchConnectivity for the
-Apple Watch remote) only; no web views, no third-party packages. Open source (MIT), so **no personal names, emails,
+Apple Watch remote, AVFoundation, Vision and PhotosUI for Find My Page) only; no web views, no third-party packages. Open source (MIT), so **no personal names, emails,
 hostnames or secrets anywhere in the tree** — `scripts/check` greps for them and fails.
 
 ## Commands
@@ -60,6 +60,10 @@ scripts/check-folio-foot          # end to end on a simulator (SIM="iPhone Duo")
                                   #   above the bottom edge (it was 43), centred off the home indicator, the
                                   #   text below 605 pt and ≥ 19 lines a page (it was 18); on the cover display
                                   #   the folio stays above the 34 pt safe area (OUT=/tmp/sheafs-folio-foot); NO_BUILD=1
+scripts/check-find-page           # end to end on a simulator (SIM="iPhone Duo"; needs Chrome): Find My Page reads
+                                  #   "photos" of Pride's print pages (scripts/find-page-photos: slanted, a sliver of
+                                  #   the facing page, an open book, turned a quarter) and must land on the print
+                                  #   page the book's page list names (OUT=/tmp/sheafs-find-page); NO_BUILD=1
 scripts/check-margins             # end to end on a simulator (SIM="iPhone Duo", open spread): Pride halfway,
                                   #   read off the screenshots: settings with the ONE old margin (24) migrate
                                   #   to the old build's exact page (`[folio]` pages and 405×597 text, ink
@@ -183,6 +187,8 @@ same for the Orientation setting (`[orientation]` lines on stdout and in the uni
 search sheet with `text` searched; with a pick it then takes the n-th result (1-based) as a tap would:
 the jump and the painted hits, no taps needed (`[search] …` lines on stdout); with Back it then taps
 "Back to page N" 3 s later, which must clear the hits.
+`-SheafsFindPage <image file>|camera` (with `-SheafsOpen`) opens Find My Page and reads that photo, as
+choosing it would (`[find-page] …` lines); `camera` only opens it (a simulator has no camera).
 `-SheafsBookmark toggle|jump` (with `-SheafsOpen`, once the page is laid out) toggles the bookmark on
 the page at the position, or `jump(to:)`s to the book's first bookmark (leaving a "Back to page N"
 trail); `-SheafsContents contents|bookmarks|notes` opens the contents sheet on that segment.
@@ -371,6 +377,16 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     highlight contract), always whole grapheme clusters; matches never cross blocks; `snippet(for:)`
     gives whole words either side. `BookSearchTests` pins hits against per-chapter counts Python
     made from the raw XHTML and against non-BMP/combining/ß cases.
+  - `Text/PageFinder` + `Text/PageColumns` — Find My Page: where the text recognised in a photo of a
+    PRINTED page is in the book. `PageColumns` levels the slanted lines and cuts them at the gutter (a
+    place across that hardly a line crosses). `PageFinder` cuts book and photo into folded words
+    (`PageWords`: letters and digits, no apostrophes, a CJK character a word), joins line-end hyphens
+    when the book has the whole word, looks up every run of THREE words, takes the page-long stretch
+    holding the most (a run weighs 1 / how often the book has it), and there the longest chain going
+    forward in both at one pace: its start is the page's start, its length the evidence. `.found` needs
+    8 runs and twice any other place, else `.unsure` lists places. Both pages of an open book → the
+    LEFT one; a sliver (under a third of the evidence) doesn't count. `PageFinderTests` finds Pride's
+    print pages, by its page list, with up to 15 % of the words misread, and none of them in Alice.
   - `OPDS/` — Atom OPDS 1.2 parser (+ OpenSearch), `OPDSClient` (pre-emptive Basic auth, streaming
     download), `CatalogCopy` (what the library keeps of a downloaded entry: its Atom id, link and
     `updated`; `OPDSEntry.matches` finds the book by id, else link, else a `urn:uuid:` that is a whole
@@ -744,6 +760,17 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     own bundle ids also names its app group and link scheme in BOTH bundles' Info.plists
     (`SheafsAppGroup`, `SheafsURLScheme`; `RecentBookShelf.appGroup`, `SheafsLink.scheme` fall
     back to Sheafs' own), so its widget reads its own app and its links open it.
+  - `Reader/FindPage/` — Find My Page (the toolbar's overflow menu): a sheet with the camera, or a photo
+    from the picker. `FindPageModel` (kept for the reader's life with its `PageFinder`) reads frames as
+    fast as Vision returns them (`PhotoText`, on the device) and settles when TWO running agree (the
+    first may show only the foot of the page), then the sheet closes and `jump(to:)` leaves a "Back to
+    page N" stop with the printed page's first words painted like a search hit. A photo is tried in all
+    four orientations; frames turn when hardly a word is read. The preview shows the WHOLE frame
+    (`.resizeAspect`): text off its edges would be found without being seen. Nothing is stored. The
+    simulator has no camera: that path can only be checked on a device. The sheet is presented BY the
+    model (`.sheet(item: $shownFindPage)`): with a Bool and `if let findPage` in the closure it opened
+    blank, the closure keeping the nil of before. `FindPageTests`,
+    `scripts/check-find-page`.
   - `Reader/ScreenAwake` — "Keep screen awake" (`ReaderSettings.screenAwake`: Off, 2, 5 (default),
     10, 30 minutes). `ScreenAwake` sets `isIdleTimerDisabled` while the reader is in use and gives it
     back once that many minutes pass with no page turn (`onLocationChange`: taps, swipes, volume
