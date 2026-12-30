@@ -1,9 +1,11 @@
 [ask] availability: available limit: 14:2995 saved: 0
+[ask] presentation floating window=(1032.0, 1376.0) book=(0.0, 0.0, 1032.0, 1376.0) pages=[(131.0, 0.0, 770.0, 1356.0)] location=14:0 turns=1
+[ask] thread: 1 turns, oldest first: Why was Jane sent to Lowood?
+[ask] book view in the window: (0.0, 0.0, 1032.0, 1376.0)
+[ask] question: Why was Jane sent to Lowood?
 [ask] state: done
-[ask] answer: Jane was sent to Lowood because Mrs. Reed, her former guardian, expressed concern about her character and mentioned a tendency to deceit, asking Mr. Brocklehurst to keep a strict eye on her. Mrs. Reed also stated that she wished Jane be made useful and kept humble, and that she would allow Jane to spend vacations at Lowood. Mr. Brocklehurst, the superintendent, agreed to accept Jane as a pupil under these conditions.
-[ask] source 8:17561 IV: “Nothing, indeed,” thought I, as I struggled to repress a sob, and hastily wiped
+[ask] answer: Jane was sent to Lowood because her benefactor, Mrs. Reed, expressed concern about her character and wished to ensure she was raised in a way that avoided deceit. She asked Mr. Brocklehurst to keep a strict eye on Jane, especially guarding against her tendency to deceive. Mr. Brocklehurst agreed to supervise her education under a system of plain fare, simple clothing, and disciplined habits, which Mrs. Reed believed was fitting for a child like Jane.
+[ask] source 8:19017 IV: “This is the state of things I quite approve,” returned Mrs. Reed; “had I sought
 [ask] source 8:15924 IV: “Psalms are not interesting,” I remarked.
+[ask] source 8:17561 IV: “Nothing, indeed,” thought I, as I struggled to repress a sob, and hastily wiped
 [ask] source 8:0 IV: IV
-[ask] source 6:2448 II: “And you ought not to think yourself on an equality with the Misses Reed and Mas
-[ask] source 14:0 X: X
-[ask] source 14:1096 X: Several wealthy and benevolent individuals in the county subscribed largely for 

@@ -1,6 +1,12 @@
-[ask] availability: available limit: 9:719 saved: 3
+[ask] opening beside: cover (over the left page)
+[ask] availability: available limit: 9:761 saved: 0
+[ask] thread: 1 turns, oldest first: Where is Jane being sent?
+[ask] presentation beside window=(951.0, 669.0) book=(498.0, 0.0, 453.0, 669.0) pages=[(498.0, 0.0, 453.0, 663.0)] location=9:0 turns=1
+[ask] book view in the window: (498.0, 0.0, 453.0, 669.0)
+[ask] question: Where is Jane being sent?
 [ask] state: done
-[ask] answer: Jane is being sent to Lowood school. She is told by Mr. Brocklehurst and her benefactor, Mrs. Reed, that she will be trained there. The school is described as having plain fare, simple attire, and unsophisticated accommodations. Jane is to spend the vacations there as well.
-[ask] source 8:19017 IV: “This is the state of things I quite approve,” returned Mrs. Reed; “had I sought
+[ask] answer: Jane is being sent to Lowood school. Mrs. Reed tells Mr. Brocklehurst that if Jane is admitted, the superintendent and teachers should keep a strict eye on her, especially guarding against her tendency to deceit. She mentions that Jane will spend her vacations at Lowood and be trained in a way suited to her prospects. Mr. Brocklehurst confirms she will be placed in a nursery of chosen plants at Lowood.
+[ask] source 8:15924 IV: “Psalms are not interesting,” I remarked.
 [ask] source 8:17561 IV: “Nothing, indeed,” thought I, as I struggled to repress a sob, and hastily wiped
-[ask] source 8:24597 IV: Ere I had finished this reply, my soul began to expand, to exult, with the stran
+[ask] source 8:19729 IV: “Madam, you may: she shall be placed in that nursery of chosen plants, and I tru
+[ask] source 8:19017 IV: “This is the state of things I quite approve,” returned Mrs. Reed; “had I sought

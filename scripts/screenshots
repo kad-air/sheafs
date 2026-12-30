@@ -460,7 +460,7 @@ shots_duo() {
   SETTLE=9 \
   shot duo-cover/cover-portrait-6-night.png      cover portrait          0 "$COVER"   -SheafsOpen Dracula -SheafsGoTo 0.05 \
     -SheafsThemeSwitch night
-  UNTIL='^\[theme\]' SETTLE=2 \
+  UNTIL='^\[theme\] launch argument switches' SETTLE=3 \
   prep "duo: hands-free, back to paper"          inner portrait        180 "$SPREAD"  -SheafsOpen Pride -SheafsThemeSwitch paper
   UNTIL=$HANDS_FREE SETTLE=5 \
   shot duo-inner/inner-landscape-12-hands-free.png inner portrait      180 "$SPREAD"  -SheafsOpen Pride -SheafsGoTo 0.05 \
@@ -518,7 +518,7 @@ shots_single_display() {
   # Night near the end: the theme is a saved setting.
   SETTLE=9 \
   shot "$d/$d-portrait-6-night.png"      "$d" - - "$SINGLE" -SheafsOpen Dracula -SheafsGoTo 0.05 -SheafsThemeSwitch night
-  UNTIL='^\[theme\]' SETTLE=2 \
+  UNTIL='^\[theme\] launch argument switches' SETTLE=3 \
   prep "$d: hands-free, back to paper"   "$d" - - "$SINGLE" -SheafsOpen Pride -SheafsThemeSwitch paper
   UNTIL=$HANDS_FREE SETTLE=5 \
   shot "$d/$d-portrait-15-hands-free.png" "$d" - - "$SINGLE" -SheafsOpen Pride -SheafsGoTo 0.05 \
@@ -545,6 +545,9 @@ run_device() {
   # A fresh install: empty library, default reader settings (theme Automatic, so Light = Paper).
   xcrun simctl terminate "$UDID" io.sheafs.reader >/dev/null 2>&1 || true
   xcrun simctl uninstall "$UDID" io.sheafs.reader >/dev/null 2>&1 || true
+  # The check scripts seed settings with `simctl spawn defaults write`: those are the simulator's own, they
+  # outlive the uninstall, and once left a whole Duo set justified.
+  xcrun simctl spawn "$UDID" defaults delete io.sheafs.reader reader.settings.v1 >/dev/null 2>&1 || true
   xcrun simctl install "$UDID" "$APP" 2>"$WORK/install.log" || {
     cat "$WORK/install.log" >&2
     local minimum
