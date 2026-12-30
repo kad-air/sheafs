@@ -18,6 +18,11 @@ deleted with it.
 e-book. The text is read on your device; the picture is not saved or sent to anyone. Sheafs sees only
 the photo you pick, not your photo library.
 
+**Hands-Free** is off until you turn it on. With Voice on, the microphone listens for "next" and
+"back" while a book is on screen; Apple's on-device model recognizes the words. With AirPods Head
+Tilt on, Sheafs reads your AirPods' motion sensors. Neither the sound nor the movement is saved or sent
+to anyone.
+
 ## What leaves your device, and only if you set it up
 
 - **OPDS catalogs.** When you add a catalog, Sheafs connects to the address you entered to browse it
@@ -35,4 +40,4 @@ Sheafs talks to no other servers. Those services' own privacy practices apply to
 
 Questions: open an issue at https://github.com/kad-air/sheafs/issues.
 
-Last updated: December 25, 2026.
+Last updated: December 30, 2026.

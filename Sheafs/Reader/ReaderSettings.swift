@@ -1,4 +1,5 @@
 import Foundation
+import SheafsKit
 import SwiftUI
 import UIKit
 
@@ -178,6 +179,14 @@ final class ReaderSettings {
     /// Volume down turns to the next page, up to the previous (`VolumeButtonPager`). Off by default:
     /// it takes the buttons away from the volume while a book is open.
     var volumeButtonsTurn: Bool { didSet { save() } }
+    /// Hands-free page turning (`HandsFree`), all off by default: "next" and "back" said aloud
+    /// (the microphone is on while a book is open), and a tilt of the head with AirPods in.
+    var voiceTurns: Bool { didSet { save() } }
+    var tiltTurns: Bool { didSet { save() } }
+    /// A tilt to the left is the next page.
+    var tiltIsReversed: Bool { didSet { save() } }
+    /// The page timer's pace. Whether it runs is the open book's, never saved.
+    var autoTurnWordsPerMinute: Double { didSet { save() } }
     /// The reader's Ask button: questions answered by the on-device model from the text read so
     /// far (`AskModel`). Off by default: it needs Apple Intelligence and summarises chapters in
     /// the background while a book is open.
@@ -223,6 +232,10 @@ final class ReaderSettings {
         var orientation: String?
         /// The font as chosen, `ReaderFont.rawValue`; wins over `font`, which older builds read.
         var typeface: String?
+        var voiceTurns: Bool?
+        var tiltTurns: Bool?
+        var tiltIsReversed: Bool?
+        var autoTurnWordsPerMinute: Double?
     }
 
     init() {
@@ -247,6 +260,10 @@ final class ReaderSettings {
         pageTurn = stored.pageTurn ?? .flip
         volumeButtonsTurn = stored.volumeButtonsTurn ?? false
         askEnabled = stored.askEnabled ?? false
+        voiceTurns = stored.voiceTurns ?? false
+        tiltTurns = stored.tiltTurns ?? false
+        tiltIsReversed = stored.tiltIsReversed ?? false
+        autoTurnWordsPerMinute = stored.autoTurnWordsPerMinute ?? PagePace.standard
         orientation = Self.orientation(stored.orientation)
         print("[theme] settings loaded: theme \(theme), Automatic = \(lightTheme) in Light, \(darkTheme) in Dark")
         if stored.sideMargin == nil || stored.gutter == nil || stored.verticalMargin == nil {
@@ -265,7 +282,9 @@ final class ReaderSettings {
                             lightTheme: lightTheme, darkTheme: darkTheme, askEnabled: askEnabled,
                             screenAwakeMinutes: screenAwake.rawValue,
                             sideMargin: sideMargin, gutter: gutter, verticalMargin: verticalMargin,
-                            orientation: orientation.rawValue, typeface: font.rawValue)
+                            orientation: orientation.rawValue, typeface: font.rawValue,
+                            voiceTurns: voiceTurns, tiltTurns: tiltTurns, tiltIsReversed: tiltIsReversed,
+                            autoTurnWordsPerMinute: autoTurnWordsPerMinute)
         if let data = try? JSONEncoder().encode(stored) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
