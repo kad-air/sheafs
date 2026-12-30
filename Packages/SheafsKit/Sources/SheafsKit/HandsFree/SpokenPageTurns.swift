@@ -18,8 +18,9 @@ public enum PageTurnDirection: Sendable, Equatable {
 /// Each command in an utterance is given once however often it is reported ("next … next" said
 /// before the recogniser closes the utterance is two turns, not three).
 public struct SpokenPageTurns: Sendable {
-    /// How long tentative words must stand unchanged.
-    public static let settle: TimeInterval = 0.35
+    /// How long tentative words must stand unchanged. Measured: the second word of "next Tuesday" or
+    /// "page twelve" is reported 0.53 s after the first, and 0.35 turned the page on both.
+    public static let settle: TimeInterval = 0.65
 
     /// Longest first: "next page" is one command, not "next" and then "page".
     private static let phrases: [(words: [String], turn: PageTurnDirection)] = [

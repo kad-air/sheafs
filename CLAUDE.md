@@ -825,7 +825,7 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     and every turn is `PagerProxy.turn`. One entry, Hands-Free, in the overflow menu (a sheet,
     `HandsFreeView`) and in Settings. The DECISIONS are in SheafsKit (`HandsFree/`, `HandsFreeRulesTests`):
     - `SpokenPageTurns`: an utterance must be nothing but commands ("the next day" is talk), a tentative
-      transcription counts after 0.35 s unchanged, and each command is given once however often it is
+      transcription counts after 0.65 s unchanged (0.35 turned on "next Tuesday"), and each command is given once however often it is
       reported. `VoicePageTurner` feeds it from `SpeechAnalyzer` + `DictationTranscriber` (on the
       device only; it takes `contextualStrings`, `SpeechTranscriber` doesn't), closes an utterance after
       1 s of quiet (`finalize(through:)`), and starts over after an interruption or a route change.
@@ -842,7 +842,9 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     With anything hands-free on, the screen stays on at least 10 minutes after a turn, whatever "Keep
     screen awake" says. `-SheafsVoiceFile <audio file>` is heard in place of the microphone (switch
     Voice on first), `-SheafsHandsFree timer|open` starts the timer or opens the sheet; `[voice]`,
-    `[tilt]`, `[auto-turn]` lines.
+    `[tilt]`, `[auto-turn]` lines. The simulator has no dictation model (`[voice] broke off: … model not
+    installed`): `VoicePageTurner.swift` and `SpokenPageTurns.swift` compiled into a small macOS
+    program, without the `AVAudioSession` parts, hear the file there.
   - `Reader/PageFlip/` — the default page turn (`ReaderSettings.pageTurn`, `.flip` or `.slide`): a
     leaf of paper hinged at the spine that bends and falls over. `PageFlipPhysics` is the model
     (`PageCurl`: the sheet lies flat to `flat`, wraps a cylinder of `radius`, the rest lies turned

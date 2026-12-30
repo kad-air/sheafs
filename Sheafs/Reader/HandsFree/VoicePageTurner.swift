@@ -133,7 +133,7 @@ final class VoicePageTurner {
             let format = engine.inputNode.outputFormat(forBus: 0)
             // A tap on a node without a format is an exception, not an error.
             guard format.sampleRate > 0, format.channelCount > 0 else { throw Problem.noInput }
-            feed.listen(to: engine.inputNode)
+            try feed.listen(to: engine.inputNode)
             engine.prepare()
             try engine.start()
         }
@@ -197,9 +197,8 @@ final class VoicePageTurner {
     /// the engine. Both need a new engine: the input's format may be another one.
     private func observe() {
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { @Sendable [weak self] note in
-            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            guard type == AVAudioSession.InterruptionType.ended.rawValue else { return }
+        observers.append(center.addObserver(forName: AVAudioSession.resumptionRecommendationNotification, object: nil, queue: .main) { @Sendable [weak self] _ in
+            // Whatever it recommends: that is about playing out loud, and this only listens.
             MainActor.assumeIsolated { self?.restart("the interruption ended") }
         })
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { @Sendable [weak self] _ in
@@ -234,11 +233,10 @@ nonisolated private final class MicrophoneFeed: @unchecked Sendable {
 
     /// In a nonisolated function, so the block isn't the main actor's: the engine calls it on a
     /// thread of its own and a main-actor closure would trap there.
-    func listen(to input: AVAudioInputNode) {
-        input.installTap(onBus: 0, bufferSize: 2048, format: input.outputFormat(forBus: 0)) { @Sendable [self] buffer, _ in
+    func listen(to input: AVAudioInputNode) throws {
+        try input.installAudioTap(onBus: 0, bufferSize: 2048, format: input.outputFormat(forBus: 0)) { @Sendable [self] buffer, _ in
             // The converter may hold on to a buffer; the engine's own is reused.
-            guard let copy = buffer.copy() as? AVAudioPCMBuffer else { return }
-            take(copy)
+            take(AVAudioPCMBuffer(copying: buffer))
         }
     }
 

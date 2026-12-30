@@ -240,6 +240,9 @@ private struct AutoTurnLine: View {
                 }
             }
             .frame(height: 2)
+            // Fills the screen first: a 2 pt view that ignores the safe area stays at its edge, above
+            // the page number.
+            .frame(maxHeight: .infinity, alignment: .bottom)
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

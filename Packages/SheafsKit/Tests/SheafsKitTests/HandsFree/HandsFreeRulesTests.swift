@@ -32,22 +32,24 @@ struct SpokenPageTurnsTests {
         #expect(spoken.hear("Back", from: 2, to: 2.4, isFinal: true, at: 3) == [.previous], "a new utterance is a new command")
     }
 
-    /// "Next" on its way to "next Tuesday" turns nothing.
+    /// "Next" on its way to "next Tuesday" turns nothing. The dictation model reports the second word
+    /// 0.53 s after the first (measured on a recording of just that).
     @Test func wordsStillBeingSaidAreNotACommand() {
         var spoken = SpokenPageTurns()
         #expect(spoken.hear("next", from: 1, to: 1.3, isFinal: false, at: 10.0) == [])
-        #expect(spoken.hear("next Tuesday", from: 1, to: 1.8, isFinal: false, at: 10.3) == [])
-        #expect(spoken.settled(at: 11) == [])
-        #expect(spoken.hear("Next Tuesday.", from: 1, to: 1.8, isFinal: true, at: 12) == [])
+        #expect(spoken.settled(at: 10.52) == [], "the rest is still on its way")
+        #expect(spoken.hear("next Tuesday", from: 1, to: 1.8, isFinal: false, at: 10.53) == [])
+        #expect(spoken.settled(at: 12) == [])
+        #expect(spoken.hear("Next Tuesday.", from: 1, to: 1.8, isFinal: true, at: 13) == [])
     }
 
     /// Said again before the recogniser closed the utterance: only the new command is given.
     @Test func aSecondCommandInTheSameUtteranceIsOneMoreTurn() {
         var spoken = SpokenPageTurns()
         _ = spoken.hear("next", from: 1, to: 1.3, isFinal: false, at: 10)
-        #expect(spoken.settled(at: 10.4) == [.next])
+        #expect(spoken.settled(at: 10 + SpokenPageTurns.settle) == [.next])
         _ = spoken.hear("next next", from: 1, to: 2.6, isFinal: false, at: 11.3)
-        #expect(spoken.settled(at: 11.7) == [.next])
+        #expect(spoken.settled(at: 11.3 + SpokenPageTurns.settle) == [.next])
         #expect(spoken.hear("Next. Next.", from: 1, to: 2.6, isFinal: true, at: 12) == [])
     }
 
@@ -55,9 +57,9 @@ struct SpokenPageTurnsTests {
     @Test func aLaterRangeIsANewUtterance() {
         var spoken = SpokenPageTurns()
         _ = spoken.hear("next", from: 1, to: 1.3, isFinal: false, at: 10)
-        #expect(spoken.settled(at: 10.4) == [.next])
+        #expect(spoken.settled(at: 10 + SpokenPageTurns.settle) == [.next])
         _ = spoken.hear("next", from: 4, to: 4.3, isFinal: false, at: 13)
-        #expect(spoken.settled(at: 13.4) == [.next])
+        #expect(spoken.settled(at: 13 + SpokenPageTurns.settle) == [.next])
     }
 }
 
