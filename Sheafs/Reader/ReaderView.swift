@@ -499,8 +499,6 @@ struct ReaderView: View {
     /// The bar holds only what is used page to page: Contents, Ask (when it is on), Appearance and the
     /// bookmark. Everything else is in the More menu, grouped: finding and marking, then the book
     /// itself. A new feature goes in a group there, not on the bar.
-    /// The Duo's cover display has room for three of the four beside More, so Appearance is the one
-    /// without high priority: with Ask on, it is the one the system should move into More.
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -518,7 +516,6 @@ struct ReaderView: View {
                 Button("Ask About the Book", systemImage: "bubble.left.and.text.bubble.right") { openAsk() }
                     .disabled(session?.isReady != true)
             }
-            .visibilityPriority(.high)
         }
         ToolbarItem(placement: .primaryAction) {
             Button("Appearance", systemImage: "textformat.size") { openQuickAppearance() }
