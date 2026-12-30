@@ -8,7 +8,7 @@ Chrome, lying at a slant on a table under uneven light.
       spread-N.png    the open book at pages N and N + 1
       sideways-N.png  page N, the photo turned a quarter
   scripts/find-page-photos --flat <file.png> <print page>
-      page N alone, whole and upright, set in EB Garamond: the paper page on the App Store's Find My Page
+      page N alone, upright (its first 16 paragraphs, what fits), set in EB Garamond: the paper page on the App Store's Find My Page
       tile (marketing/screenshots/raw/print/), and the photo scripts/screenshots gives the app for it
   CHROME=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 """
@@ -86,7 +86,7 @@ def main():
     if len(sys.argv) == 4 and sys.argv[1] == "--flat":
         path, label = os.path.abspath(sys.argv[2]), sys.argv[3]
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        render(path, page(label, print_pages()[label], "right"), (800, 1280), "", FLAT)
+        render(path, page(label, print_pages()[label][:16], "right"), (800, 1280), "", FLAT)
         return
     out, labels = os.path.abspath(sys.argv[1]), sys.argv[2:]
     os.makedirs(out, exist_ok=True)
