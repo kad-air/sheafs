@@ -509,6 +509,9 @@ struct ReaderView: View {
 
     // MARK: Chrome
 
+    /// The bar holds only what is used page to page: Contents, Ask (when it is on), Appearance and the
+    /// bookmark. Everything else is in the More menu, grouped: finding and marking, how pages
+    /// turn, then the book itself. A new feature goes in a group there, not on the bar.
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -521,9 +524,6 @@ struct ReaderView: View {
             Button("Contents", systemImage: "list.bullet") { showContents = true }
         }
         .visibilityPriority(.high)
-        ToolbarItem(placement: .primaryAction) {
-            Button("Search", systemImage: "magnifyingglass") { openSearch() }
-        }
         if settings.askEnabled {
             ToolbarItem(placement: .primaryAction) {
                 Button("Ask About the Book", systemImage: "bubble.left.and.text.bubble.right") { openAsk() }
@@ -534,10 +534,6 @@ struct ReaderView: View {
             Button("Appearance", systemImage: "textformat.size") { openQuickAppearance() }
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Markup", systemImage: "pencil.tip.crop.circle") { startMarkup() }
-                .disabled(session?.isReady != true)
-        }
-        ToolbarItem(placement: .primaryAction) {
             Button(bookmarkHere ? "Remove Bookmark" : "Add Bookmark", systemImage: bookmarkHere ? "bookmark.fill" : "bookmark") {
                 toggleBookmark()
             }
@@ -546,19 +542,26 @@ struct ReaderView: View {
         .visibilityPriority(.high)
         ToolbarOverflowMenu {
             Section {
+                Button("Search", systemImage: "magnifyingglass") { openSearch() }
+                Button("Find My Page", systemImage: "text.viewfinder") { openFindPage() }
+                    .disabled(session?.isReady != true)
+                Button("Markup", systemImage: "pencil.tip.crop.circle") { startMarkup() }
+                    .disabled(session?.isReady != true)
+            }
+            Section {
                 Button("Hands-Free", systemImage: "hand.raised.slash") { openHandsFree() }
                     .disabled(session?.isReady != true)
             }
-            Button("Find My Page", systemImage: "text.viewfinder") { openFindPage() }
-                .disabled(session?.isReady != true)
-            Button("Sync Position Now", systemImage: "arrow.triangle.2.circlepath") {
-                Task { await syncNow() }
-            }
-            .disabled(!sync.isConfigured)
-            Button(book.isFinished ? "Mark as Unread" : "Mark as Finished",
-                   systemImage: book.isFinished ? "circle" : "checkmark.circle") {
-                book.finishedAt = book.isFinished ? nil : .now
-                library.save()
+            Section {
+                Button("Sync Position Now", systemImage: "arrow.triangle.2.circlepath") {
+                    Task { await syncNow() }
+                }
+                .disabled(!sync.isConfigured)
+                Button(book.isFinished ? "Mark as Unread" : "Mark as Finished",
+                       systemImage: book.isFinished ? "circle" : "checkmark.circle") {
+                    book.finishedAt = book.isFinished ? nil : .now
+                    library.save()
+                }
             }
         }
     }
