@@ -63,6 +63,11 @@ struct PageLayout: Equatable {
         var divisionIsActive: Bool
         /// The cover display's camera hole in window coordinates, or nil on any other display.
         var camera: CGRect?
+        /// What the camera hole grows into while the microphone is on (`CoverCamera.listening`), set for
+        /// as long as page turning by voice is switched on; nil otherwise. The pages keep clear of it
+        /// in place of `camera`. Not part of `SteadyPageGeometry.Display`: it is a setting, like the
+        /// margins, and switching it must not make the reader learn its safe areas again.
+        var listeningCamera: CGRect? = nil
         var margins: PageMargins
         var fontSize: CGFloat
         var allowSpread: Bool
@@ -115,7 +120,7 @@ struct PageLayout: Equatable {
         // band) so the text stops 2 pt short of the hole, as Books does; the frame itself stays put
         // and the running head moves aside (`PageView.headFrame`).
         var topBand = headerHeight, bottomBand = footerHeight
-        let camera = input.camera.flatMap { $0.intersects(content) ? $0 : nil }
+        let camera = (input.listeningCamera ?? input.camera).flatMap { $0.intersects(content) ? $0 : nil }
         if let hole = camera {
             if hole.midY < content.midY {
                 topBand = max(topBand, hole.maxY - content.minY + 2)
@@ -265,6 +270,26 @@ enum CoverCamera {
         default: origin = CGPoint(x: far.x, y: inset)
         }
         return CGRect(origin: origin, size: CGSize(width: side, height: side))
+    }
+
+    /// The black pill the system makes of the hole while the microphone is on, its orange dot inside:
+    /// (399⅔, 25⅔, 37 × 62⅓) in portrait, read off a phone's screenshot. It starts a little above the
+    /// hole and ends 21⅔ pt below it, over the end of the page's first line.
+    static let listeningLength: CGFloat = 187.0 / 3
+    static let listeningOverhang: CGFloat = 11.0 / 3
+
+    /// What to keep clear of while voice page turning is on. In landscape nobody has seen yet whether
+    /// the pill grows across or down, so there it is a square with room for either.
+    static func listening(window size: CGSize, hasFold: Bool, orientation: UIInterfaceOrientation) -> CGRect? {
+        guard let hole = Self.hole(window: size, hasFold: hasFold, orientation: orientation) else { return nil }
+        let beyond = listeningLength - side - listeningOverhang
+        // Toward the display's nearest edge by the overhang, toward its middle by the rest.
+        func grown(_ low: CGFloat, in length: CGFloat) -> CGFloat {
+            low + side / 2 < length / 2 ? low - listeningOverhang : low - beyond
+        }
+        let isPortrait = size.width < size.height
+        return CGRect(x: isPortrait ? hole.minX : grown(hole.minX, in: size.width), y: grown(hole.minY, in: size.height),
+                      width: isPortrait ? side : listeningLength, height: listeningLength)
     }
 }
 
