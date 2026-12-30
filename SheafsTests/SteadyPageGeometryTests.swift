@@ -70,6 +70,46 @@ struct SteadyPageGeometryTests {
         #expect(replay.layouts[0].camera == Self.coverCamera)
     }
 
+    /// With the microphone on, the camera hole grows into a pill that covered the end of the first
+    /// line: (399⅔, 25⅔) to (436⅔, 88) on a phone's screenshot.
+    @Test func theTextKeepsClearOfTheMicrophonesPill() throws {
+        let pill = try #require(CoverCamera.listening(window: Self.cover, hasFold: false, orientation: .portrait))
+        let seen = CGRect(x: 399.67, y: 25.67, width: 37, height: 62.33)
+        #expect(abs(pill.minX - seen.minX) < 0.01 && abs(pill.maxX - seen.maxX) < 0.01)
+        #expect(abs(pill.minY - seen.minY) < 0.01 && abs(pill.maxY - seen.maxY) < 0.01)
+
+        var replay = Replay()
+        replay.see(Self.coverInput(top: 0, bottom: 34), barsVisible: false)
+        // Voice is switched on long after opening, with the bars up: only the text's top may move,
+        // the bars' safe areas must not be learned.
+        var listening = Self.coverInput(top: 24, bottom: 142.67)
+        listening.listeningCamera = pill
+        replay.see(listening, barsVisible: true, after: 10)
+        let before = replay.layouts[0], after = replay.layouts[1]
+        #expect(after.pageFrames == before.pageFrames)
+        #expect(abs(after.textInsets.top - 90) < 0.01)
+        #expect(after.textInsets.bottom == before.textInsets.bottom)
+        let lineHeight: CGFloat = 20
+        let head = PageView.headFrame(bounds: after.pageFrames[0], textInsets: after.textInsets,
+                                      lineHeight: lineHeight, camera: after.camera)
+        #expect(!head.intersects(pill) && head.maxY <= after.textInsets.top)
+        // Off again: exactly the page of before.
+        replay.see(Self.coverInput(top: 0, bottom: 34), barsVisible: false)
+        #expect(replay.layouts[2] == before)
+    }
+
+    /// Turned, the pill's place covers the hole and stays on the display; without a hole there is none.
+    @Test func theMicrophonesPillTurnsWithTheCamera() throws {
+        let wide = CGSize(width: Self.cover.height, height: Self.cover.width)
+        for orientation in [UIInterfaceOrientation.landscapeLeft, .landscapeRight] {
+            let hole = try #require(CoverCamera.hole(window: wide, hasFold: false, orientation: orientation))
+            let pill = try #require(CoverCamera.listening(window: wide, hasFold: false, orientation: orientation))
+            #expect(pill.contains(hole))
+            #expect(CGRect(origin: .zero, size: wide).contains(pill))
+        }
+        #expect(CoverCamera.listening(window: Self.inner, hasFold: true, orientation: .landscapeRight) == nil)
+    }
+
     @Test func foldingIntoBookPoseIsFollowedAtOnce() {
         var replay = Replay()
         replay.see(Self.innerInput(top: 0, bottom: 20), barsVisible: false)

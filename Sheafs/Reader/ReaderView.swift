@@ -355,6 +355,11 @@ struct ReaderView: View {
                                              divisionIsActive: regions.divisionIsActive,
                                              camera: CoverCamera.hole(window: full, hasFold: regions.division != nil,
                                                                       orientation: orientation),
+                                             // By the switch, not by whether it is listening now: a
+                                             // sheet or Ask pauses it, and the text would jump each time.
+                                             listeningCamera: settings.voiceTurns
+                                                 ? CoverCamera.listening(window: full, hasFold: regions.division != nil,
+                                                                         orientation: orientation) : nil,
                                              margins: settings.margins, fontSize: settings.fontSize, allowSpread: true,
                                              fullBleed: true)
                 let layout = PageLayout.compute(geometry.input(for: fresh))
@@ -455,7 +460,7 @@ struct ReaderView: View {
                     let used = PageLayout.compute(geometry.input(for: new))
                     print("[layout] size=\(new.size)\(unsnapped != new.size ? " (unsnapped \(unsnapped))" : "") " +
                           "safe=\(new.safeArea) division=\(String(describing: new.division)) " +
-                          "active=\(new.divisionIsActive) camera=\(String(describing: new.camera)) orientation=\(orientation.rawValue) → pages=\(used.pageFrames) " +
+                          "active=\(new.divisionIsActive) camera=\(String(describing: new.listeningCamera ?? new.camera)) orientation=\(orientation.rawValue) → pages=\(used.pageFrames) " +
                           "textInsets=\(used.textInsets) bandGap=\(used.bandGap) " +
                           "holding=\(geometry.isHolding(new))")
                 }
