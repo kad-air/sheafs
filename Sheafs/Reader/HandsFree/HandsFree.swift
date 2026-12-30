@@ -216,13 +216,21 @@ struct HandsFreeReader: ViewModifier {
                             ToolbarItem(placement: .confirmationAction) { Button("Done") { isPresented = false } }
                         }
                 }
-                .presentationDetents([.medium, .large])
+                .presentationDetents(Self.detents)
             }
             .onChange(of: wanted, initial: true) { _, new in handsFree.apply(new, proxy: proxy) }
             .onChange(of: location) { handsFree.pageChanged() }
             .onChange(of: handsFree.voice.status) { _, new in handsFree.voiceChanged(new) }
             .onChange(of: handsFree.tilt.status) { _, new in handsFree.tiltChanged(new) }
             .onDisappear { handsFree.stop() }
+    }
+
+    /// Half height first; the App Store shot (`-SheafsHandsFree demo`, DEBUG) shows all three switches.
+    private static var detents: Set<PresentationDetent> {
+#if DEBUG
+        if UserDefaults.standard.string(forKey: "SheafsHandsFree") == "demo" { return [.large] }
+#endif
+        return [.medium, .large]
     }
 }
 

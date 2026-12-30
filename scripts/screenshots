@@ -302,11 +302,15 @@ ask_check() {
 # ask_shot <file> <display> <orientation|-> <hinge°|-> <layout>: Jane Eyre at ASK_AT, ASK_QUESTION asked,
 # the shot once the answer is in, checked by ask_check. With ASK_MAX (characters) an answer longer than
 # the panel shows whole is asked again, up to 4 times; the answers are all the model's own, the last is kept.
+# The saved questions are deleted before each try: the pane shows them, so a retry would sit under the first.
 ask_shot() {
   skipped "$1" && return 0
-  local file=$1 tries=0 length
+  local file=$1 tries=0 length data
+  data=$(xcrun simctl get_app_container "$UDID" io.sheafs.reader data)
   while :; do
     tries=$((tries + 1))
+    xcrun simctl terminate "$UDID" io.sheafs.reader >/dev/null 2>&1 || true
+    rm -rf "${data:?}/Library/Application Support/Ask"
     UNTIL=$ASKED UNTIL_LIMIT=240 SETTLE=3 \
     shot "$@" -SheafsOpen Jane -SheafsGoTo "$ASK_AT" -SheafsAsk "$ASK_QUESTION"
     ask_check "$file"
@@ -407,7 +411,8 @@ WATCH_PAGE='^\[folio\] .*strip="136 of 705 '
 PAPER=$PWD/marketing/screenshots/raw/print/pride-61.png
 FOUND='^\[find-page\] jump'
 # Hands-Free, everything on (DEBUG `-SheafsHandsFree demo`). The switches are saved settings, so these
-# are the last shots of a run, after night, back on the paper theme.
+# are the last shots of a run. Night is undone by a launch of its own first: a sheet that is up when the
+# theme changes keeps the old theme's colours.
 HANDS_FREE='^\[demo\] hands-free'
 
 # Every Duo pose. Libraries first: opening a book reorders them.
@@ -429,15 +434,14 @@ shots_duo() {
   shot duo-cover/cover-portrait-4-flip.png       cover portrait          0 "$COVER"   -SheafsOpen Pride -SheafsGoTo 0.05 \
     -SheafsFlipAuto forward -SheafsFlipFreeze 0.5 -SheafsFlipGrab 0.9
   shot duo-cover/cover-portrait-5-appearance.png cover portrait          0 "$COVER"   -SheafsOpen Gatsby -SheafsGoTo II -SheafsAppearance quick
-  # Ask over the spread: the pane runs the left page's side, full height, beside the book (it held about
-  # 340 characters of answer with the passages line when it floated over the left page's bottom half;
-  # ASK_MAX keeps that measure). The Lowood answers ran 370-530, so the Duo asks something
+  # Ask over the spread: the pane runs the left page's side, full height, beside the book, and holds
+  # about 700 characters of answer with the passages line (ASK_MAX). The Duo asks something
   # narrower, early (chapter V: Jane about to leave for Lowood). Of about 40 questions and places tried
   # on the Duo and the iPhone (2026-10-30), this was one of the few both short and right; the rest got
   # details wrong ("Who is Miss Temple?" called her a teacher, not the superintendent; Bessie was put
   # at Lowood past the reading position; Mr. Reed became Jane's father; Mr. Lloyd visited "after her
   # fall"). Answers vary between runs: READ <shot>.ask.txt against the text before uploading.
-  ASK_AT=${DUO_ASK_AT:-V} ASK_QUESTION=${DUO_ASK_QUESTION:-"Where is Jane being sent?"} ASK_MAX=340 \
+  ASK_AT=${DUO_ASK_AT:-V} ASK_QUESTION=${DUO_ASK_QUESTION:-"Where is Jane being sent?"} ASK_MAX=700 \
   ask_shot duo-inner/inner-landscape-9-ask.png   inner portrait        180 "$SPREAD"
   # Markup on the spread, then the same marks on the cover display, where the passage reflows.
   UNTIL=$MARKED SETTLE=2 \
@@ -456,9 +460,11 @@ shots_duo() {
   SETTLE=9 \
   shot duo-cover/cover-portrait-6-night.png      cover portrait          0 "$COVER"   -SheafsOpen Dracula -SheafsGoTo 0.05 \
     -SheafsThemeSwitch night
-  UNTIL=$HANDS_FREE SETTLE=9 \
+  UNTIL='^\[theme\]' SETTLE=2 \
+  prep "duo: hands-free, back to paper"          inner portrait        180 "$SPREAD"  -SheafsOpen Pride -SheafsThemeSwitch paper
+  UNTIL=$HANDS_FREE SETTLE=5 \
   shot duo-inner/inner-landscape-12-hands-free.png inner portrait      180 "$SPREAD"  -SheafsOpen Pride -SheafsGoTo 0.05 \
-    -SheafsThemeSwitch paper -SheafsHandsFree demo
+    -SheafsHandsFree demo
 }
 
 # The iPhone and iPad: portrait, one page, one display.
@@ -512,9 +518,11 @@ shots_single_display() {
   # Night near the end: the theme is a saved setting.
   SETTLE=9 \
   shot "$d/$d-portrait-6-night.png"      "$d" - - "$SINGLE" -SheafsOpen Dracula -SheafsGoTo 0.05 -SheafsThemeSwitch night
-  UNTIL=$HANDS_FREE SETTLE=9 \
+  UNTIL='^\[theme\]' SETTLE=2 \
+  prep "$d: hands-free, back to paper"   "$d" - - "$SINGLE" -SheafsOpen Pride -SheafsThemeSwitch paper
+  UNTIL=$HANDS_FREE SETTLE=5 \
   shot "$d/$d-portrait-15-hands-free.png" "$d" - - "$SINGLE" -SheafsOpen Pride -SheafsGoTo 0.05 \
-    -SheafsThemeSwitch paper -SheafsHandsFree demo
+    -SheafsHandsFree demo
 }
 
 run_device() {

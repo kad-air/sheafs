@@ -111,8 +111,8 @@ body.layout-watch.device-duo-inner .device.watch { left: 58.2vw; top: 50%; trans
   background: linear-gradient(90deg, rgba(70,45,20,0.30), rgba(70,45,20,0.07) 9%, transparent 22%); }
 body.portrait.layout-paper .paper { left: 5vw; transform: rotate(-5deg); transform-origin: 0 0; margin-top: 7vw; }
 body.portrait.layout-paper .device { right: 5vw; margin-top: 30vw; }
-body.landscape.layout-paper .paper { left: 43vw; top: 50% !important; transform: translateY(-54%) rotate(-5deg); }
-body.landscape.layout-paper .device { right: 6vw; top: 50% !important; transform: translateY(-46%); }
+body.landscape.layout-paper .paper { left: 41.1vw; top: 50% !important; transform: translateY(-54%) rotate(-5deg); }
+body.landscape.layout-paper .device { right: 5vw; top: 50% !important; transform: translateY(-46%); }
 
 /* ---- stand-ins and errors ---- */
 .standin-badge { position: absolute; z-index: 9; top: 0; right: 0; padding: 0.6em 1.1em; font: 600 max(1.6vmin, 18px)/1 Menlo, monospace;
