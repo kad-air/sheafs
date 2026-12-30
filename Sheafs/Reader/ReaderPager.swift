@@ -1,4 +1,5 @@
 import AppIntents
+import SheafsKit
 import SwiftUI
 import UIKit
 import os
@@ -394,6 +395,19 @@ final class PagerController: UIViewController, UIPageViewControllerDataSource, U
         }
         let strip = spread.location.map { session.progressLabel(at: $0) } ?? "-"
         print("[folio] \(reason) pages=[\(pages.joined(separator: " "))] strip=\"\(strip)\" text=\(Int(session.textSize.width))x\(Int(session.textSize.height)) font=\(session.style.map { "\($0.fontSize)" } ?? "-")")
+    }
+
+    /// The words and pictures of the pages on screen, for the page timer (`AutoPageTurner`).
+    var pageContent: PageContent? {
+        guard let spread = currentSpread else { return nil }
+        var content = PageContent()
+        for slot in spread.slots.compactMap({ $0 }) {
+            guard let pages = session.laidOutChapter(slot.spineIndex), session.chapters.indices.contains(slot.spineIndex) else { continue }
+            let range = pages.range(ofPage: slot.page)
+            content.words += PagePace.words(in: session.chapters[slot.spineIndex].displayText(in: range.location ..< NSMaxRange(range)))
+            content.pictures += pages.images(onPage: slot.page).count
+        }
+        return content
     }
 
     /// The page to show for the position's `page`: the one before it while `showsPageBefore`, else nil.

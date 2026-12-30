@@ -61,14 +61,18 @@ final class VolumeButtonPager {
         guard !isRunning else { return }
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try session.setActive(true)
+            try ReaderAudioSession.begin(.volumeButtons)
         } catch {
             VolumeLog.shared.note("audio session failed: \(error.localizedDescription)")
             return
         }
         self.onPress = onPress
         isRunning = true
+        // Voice page turning starting or stopping changes the session under the buttons; the volume
+        // that comes with it is a new level to keep, not a press.
+        ReaderAudioSession.onCategoryChange = { [weak self] in
+            self?.reader.settle(from: ProcessInfo.processInfo.systemUptime)
+        }
         // On screen and all but transparent: on iOS 27 (iPhone Duo, build 7) an off-screen volume
         // view no longer kept the system volume HUD away.
         let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -144,7 +148,8 @@ final class VolumeButtonPager {
                 VolumeLog.shared.note("stop: re-armed meanwhile, session kept active")
                 return
             }
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            ReaderAudioSession.onCategoryChange = nil
+            ReaderAudioSession.end(.volumeButtons)
         }
     }
 
