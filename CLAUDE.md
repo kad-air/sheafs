@@ -487,7 +487,7 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     `BookSearchView` (`BookSearchModel`, owned by `ReaderView` for the reader's life: builds the
     index detached on first open, searches debounced 250 ms off the main actor, each cancelling the
     last, lists the first 500 hits grouped by chapter with counts; reached from the toolbar's
-    magnifying glass, the contents sheet and the tabletop deck. A result jumps through `jump(to:)`
+    More menu, the contents sheet and the tabletop deck. A result jumps through `jump(to:)`
     (so it leaves a "Back to page N" stop) to `BookSession.pageStart(showing:inSpine:)`: the page
     holding the hit, a chapter not laid out yet being laid out anchored at the hit's PARAGRAPH,
     not the hit, so the page isn't cut mid-line; the query's hits in that chapter become
@@ -507,7 +507,7 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     can't see, so the pager reports them (`onSystemSheet`) and `volumeButtonsArmed` disarms the
     volume buttons while one is up;
     `QuoteShareTests`), MARKUP (`Markup.swift`, `SketchLayout.swift`, `Library/Sketches.swift`): the
-    toolbar's Markup button hides the bars and `PagerController.beginMarkup()` puts a `PKCanvasView`
+    toolbar's More → Markup hides the bars and `PagerController.beginMarkup()` puts a `PKCanvasView`
     over each page of the spread with the system `PKToolPicker` (drawing policy `.default`, so the
     system's "only Apple Pencil draws" setting holds); taps, selection, the flip pan and scrolling
     are OFF until Done; `MarkupBar` (over the right page's running head; the tool picker takes the
@@ -552,7 +552,10 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     chapter, date; tap = `jump(to:)`, swipe to delete; the segment is kept between openings),
     `ReaderLayout`
     (`PageLayout.compute`: safe areas + reserved regions → page frames; see Duo below),
-    `ReaderView` (chrome: system toolbar + glass progress strip, contents/appearance/footnote sheets,
+    `ReaderView` (chrome: system toolbar (🔴 only Contents, Ask when on, Appearance and the bookmark are
+    on the bar; Search, Find My Page, Markup, Sync and Mark as Finished are in its More menu
+    (`ToolbarOverflowMenu`), where a new feature goes too, in its group) + glass progress strip,
+    contents/appearance/footnote sheets,
     sync pull on open / debounced push; `@Query` of the book's annotations → `HighlightMark`s →
     `BookSession.marks`, which every spread reads as it appears; the same for bookmarks →
     `BookmarkMark`s → `BookSession.bookmarks`, drawn by `PageView` as a ribbon hanging from the top
