@@ -19,7 +19,7 @@ body.portrait.device-iphone { --title-size: 11.4vw; --sub-size: 4.7vw; --kicker-
 body.portrait.device-ipad { --title-size: 8.6vw; --sub-size: 3.5vw; --kicker-size: 2.5vw; }
 body.portrait .copy { left: 7vw; right: 7vw; top: 6.2vw; }
 body.landscape { --title-size: 6.3vw; --sub-size: 2.2vw; --kicker-size: 1.5vw; }
-body.landscape.layout-side .copy, body.landscape.layout-tabletop .copy, body.landscape.layout-pair .copy {
+body.landscape.layout-paper .copy, body.landscape.layout-side .copy, body.landscape.layout-tabletop .copy, body.landscape.layout-pair .copy {
   left: 6vw; width: 33vw; top: 50%; transform: translateY(-50%);
 }
 body.landscape.layout-book .copy, body.landscape.layout-wide .copy { left: 14vw; right: 14vw; top: 5.2vw; text-align: center; }
@@ -103,6 +103,16 @@ body.layout-pair .device.closed { right: 22.5vw; top: 50%; transform: translateY
    page (the one the watch names) in view. Turned like the pair's closed Duo. */
 body.layout-watch.device-iphone .device.watch { left: 50%; bottom: 4.6vh; transform: rotate(-4deg); z-index: 3; }
 body.layout-watch.device-duo-inner .device.watch { left: 58.2vw; top: 50%; transform: translateY(-34%) rotate(-4deg); z-index: 3; }
+
+/* paper: a page of the printed book, the phone that found it in front (`PAPER_WIDTH`). */
+.paper { position: absolute; z-index: 1; box-shadow: var(--device-shadow); border-radius: 2px 6px 6px 2px; overflow: hidden; }
+.paper img { display: block; width: 100%; }
+.paper::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(70,45,20,0.30), rgba(70,45,20,0.07) 9%, transparent 22%); }
+body.portrait.layout-paper .paper { left: 5vw; transform: rotate(-5deg); transform-origin: 0 0; margin-top: 7vw; }
+body.portrait.layout-paper .device { right: 5vw; margin-top: 30vw; }
+body.landscape.layout-paper .paper { left: 41.1vw; top: 50% !important; transform: translateY(-54%) rotate(-5deg); }
+body.landscape.layout-paper .device { right: 5vw; top: 50% !important; transform: translateY(-46%); }
 
 /* ---- stand-ins and errors ---- */
 .standin-badge { position: absolute; z-index: 9; top: 0; right: 0; padding: 0.6em 1.1em; font: 600 max(1.6vmin, 18px)/1 Menlo, monospace;

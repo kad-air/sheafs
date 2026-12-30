@@ -1256,11 +1256,20 @@ struct ReaderView: View {
     }
 
     /// `-SheafsHandsFree timer|open` (with `-SheafsOpen`): starts the page timer, or opens the
-    /// Hands-Free sheet.
+    /// Hands-Free sheet; `demo` (DEBUG) opens it with everything switched on.
     private func handsFreeFromLaunchArgument() {
         switch UserDefaults.standard.string(forKey: "SheafsHandsFree") {
         case "timer": handsFree.timerIsOn = true
         case "open": openHandsFree()
+#if DEBUG
+        case "demo":
+            // For the App Store shot: the sheet with everything on. The sheet is up first, so nothing starts.
+            openHandsFree()
+            settings.voiceTurns = true
+            settings.tiltTurns = true
+            handsFree.timerIsOn = true
+            print("[demo] hands-free: sheet up, all on")
+#endif
         default: break
         }
     }

@@ -230,6 +230,16 @@
         "title": "Thousands of free classics.",
         "sub": "Browse Project Gutenberg right in the app, or hook up your own OPDS server."
       },
+      "find-page": {
+        "kicker": "Find My Page",
+        "title": "Carry on from the paperback.",
+        "sub": "Point your camera at the page you’re on, and Sheafs opens the book to the same spot."
+      },
+      "hands-free": {
+        "kicker": "Hands-free",
+        "title": "Look, no hands.",
+        "sub": "Say “next,” tilt your head with AirPods in, or let a timer turn the page."
+      },
       "watch": {
         "kicker": "Apple Watch",
         "title": "Turn the page from your wrist.",
@@ -252,8 +262,8 @@
   },
   "sets": {
     "_comment": "App Store Connect screenshot sets, in upload order: <device>/<copy> picks one tile, a bare <device> all of its tiles, plain:<raw path> a screenshot uploaded as it is (the watch sets). scripts/marketing --export writes them as <dir>/<display type>/NN-<copy or file name>.png.",
-    "APP_IPHONE_DUO": ["duo-inner/spread", "duo-inner/watch", "duo-inner/ask", "duo-inner/markup-reflow", "duo-inner/both",
-                       "duo-inner/flip", "duo-inner/tabletop", "duo-inner/appearance", "duo-inner/night", "duo-inner/library"],
+    "APP_IPHONE_DUO": ["duo-inner/spread", "duo-inner/find-page", "duo-inner/hands-free", "duo-inner/watch", "duo-inner/ask",
+                       "duo-inner/markup-reflow", "duo-inner/both", "duo-inner/flip", "duo-inner/tabletop", "duo-inner/appearance"],
     "APP_IPHONE_67": ["iphone"],
     "APP_IPAD_PRO_3GEN_129": ["ipad"],
     "APP_WATCH_SERIES_10": ["plain:watch/watch-series10-remote.png"],
@@ -266,6 +276,22 @@
         "shot": "duo-inner/inner-landscape-2-spread.png",
         "layout": "book",
         "tint": "pride"
+      },
+      {
+        "copy": "find-page",
+        "shot": "duo-cover/cover-portrait-8-find-page.png",
+        "layout": "paper",
+        "tint": "pride",
+        "frame": "duo-cover",
+        "paper": "print/pride-61.png",
+        "stand_in": "duo-cover/cover-portrait-2-reader.png"
+      },
+      {
+        "copy": "hands-free",
+        "shot": "duo-inner/inner-landscape-12-hands-free.png",
+        "layout": "side",
+        "tint": "pride",
+        "stand_in": "duo-inner/inner-landscape-2-spread.png"
       },
       {
         "copy": "watch",
@@ -312,18 +338,6 @@
         "shot": "duo-inner/inner-portrait-5-tabletop.png",
         "layout": "tabletop",
         "tint": "moby"
-      },
-      {
-        "copy": "night",
-        "shot": "duo-inner/inner-landscape-7-night.png",
-        "layout": "side",
-        "tint": "dracula"
-      },
-      {
-        "copy": "library",
-        "shot": "duo-inner/inner-landscape-1-library.png",
-        "layout": "side",
-        "tint": "frankenstein"
       }
     ],
     "duo-cover": [
@@ -368,6 +382,21 @@
         "layout": "top",
         "tint": "jane",
         "stand_in": "duo-cover/cover-portrait-2-reader.png"
+      },
+      {
+        "copy": "find-page",
+        "shot": "iphone/iphone-portrait-14-find-page.png",
+        "layout": "paper",
+        "tint": "pride",
+        "paper": "print/pride-61.png",
+        "stand_in": "iphone/iphone-portrait-5-page.png"
+      },
+      {
+        "copy": "hands-free",
+        "shot": "iphone/iphone-portrait-15-hands-free.png",
+        "layout": "top",
+        "tint": "pride",
+        "stand_in": "iphone/iphone-portrait-5-page.png"
       },
       {
         "copy": "watch",
@@ -415,20 +444,6 @@
         "layout": "tilt",
         "tint": "pride",
         "stand_in": "duo-cover/cover-portrait-2-reader.png"
-      },
-      {
-        "copy": "library",
-        "shot": "iphone/iphone-portrait-1-library.png",
-        "layout": "top",
-        "tint": "frankenstein",
-        "stand_in": "duo-cover/cover-portrait-1-library.png"
-      },
-      {
-        "copy": "features",
-        "shot": "iphone/iphone-portrait-5-page.png",
-        "layout": "features",
-        "tint": "pride",
-        "stand_in": "duo-cover/cover-portrait-2-reader.png"
       }
     ],
     "ipad": [
@@ -438,6 +453,21 @@
         "layout": "top",
         "tint": "jane",
         "stand_in": "duo-cover/cover-portrait-2-reader.png"
+      },
+      {
+        "copy": "find-page",
+        "shot": "ipad/ipad-portrait-14-find-page.png",
+        "layout": "paper",
+        "tint": "pride",
+        "paper": "print/pride-61.png",
+        "stand_in": "ipad/ipad-portrait-5-page.png"
+      },
+      {
+        "copy": "hands-free",
+        "shot": "ipad/ipad-portrait-15-hands-free.png",
+        "layout": "top",
+        "tint": "pride",
+        "stand_in": "ipad/ipad-portrait-5-page.png"
       },
       {
         "copy": "ask",
@@ -483,20 +513,6 @@
         "shot": "ipad/ipad-portrait-4-appearance.png",
         "layout": "top",
         "tint": "gatsby",
-        "stand_in": "duo-cover/cover-portrait-2-reader.png"
-      },
-      {
-        "copy": "library",
-        "shot": "ipad/ipad-portrait-1-library.png",
-        "layout": "top",
-        "tint": "frankenstein",
-        "stand_in": "duo-cover/cover-portrait-1-library.png"
-      },
-      {
-        "copy": "features",
-        "shot": "ipad/ipad-portrait-5-page.png",
-        "layout": "features",
-        "tint": "pride",
         "stand_in": "duo-cover/cover-portrait-2-reader.png"
       }
     ]

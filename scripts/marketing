@@ -61,6 +61,9 @@ WIDTH = {
     ("pair", "duo-open"): 0.50, ("pair", "duo-cover"): 0.235,
     ("wide", "ipad"): 0.82,
 }
+# The Find My Page tile (layout "paper"): the printed page (tile["paper"]) behind the phone that found it.
+# The paper's width and the phone's, as fractions of the tile's width, per phone frame; base.css places them.
+PAPER_WIDTH = {"iphone": (0.62, 0.60), "ipad": (0.56, 0.60), "duo-cover": (0.27, 0.262)}
 # The Duo cover display's camera, centre as fractions of the portrait screen (from the simulator's
 # reserved region: hole 400,29 37×37 in 466×678 points).
 COVER_CAMERA = (418.5 / 466, 47.5 / 678)
@@ -136,7 +139,7 @@ document.fonts.ready.then(() => {
   for (const el of document.querySelectorAll('[data-follow]'))
     el.style.top = (copy.getBoundingClientRect().bottom + parseFloat(b.dataset.gap) * H) + 'px';
   const c = copy.getBoundingClientRect();
-  const covered = [...document.querySelectorAll('.device, .book, .tabletop')].some(el => {
+  const covered = [...document.querySelectorAll('.device, .book, .tabletop, .paper')].some(el => {
     const r = el.getBoundingClientRect();
     return !(r.left >= c.right || r.right <= c.left || r.top >= c.bottom || r.bottom <= c.top);
   });
@@ -184,7 +187,7 @@ def device_html(frame, shot, tile_w, layout, native_aspect, stand_in, fill, extr
     elif frame == "duo-open":
         extras = '<div class="crease"></div>'
     img_class = ' class="stand-in"' if stand_in else ""
-    attr = ' data-follow' if follow and layout in ("top", "tilt", "features", "wide") else ""
+    attr = ' data-follow' if follow and layout in ("top", "tilt", "features", "wide", "paper") else ""
     return (f'<div class="device {extra_class}" style="{style}"{attr}><div class="screen">{extras}'
             f'<img{img_class} src="{url}"></div></div>')
 
@@ -216,7 +219,7 @@ def render_tile(spec, device_key, device, style, voice, index, tile, out_dir, fi
     W, H = device["size"]
     if tile.get("orientation") == "landscape" and W < H:
         W, H = H, W  # App Store Connect takes the device's landscape size in the same set
-    frame = device["frame"]
+    frame = tile.get("frame", device["frame"])  # the Duo's inner set can show the closed Duo
     orientation = "landscape" if W > H else "portrait"
     layout = tile["layout"]
     copy = spec["voices"][voice][tile["copy"]]
@@ -251,6 +254,14 @@ def render_tile(spec, device_key, device, style, voice, index, tile, out_dir, fi
         else:
             devices = device_html(frame, shot, W, WATCH_HOST[frame], native, stand_in, fill, width=tile.get("width"))
         devices += watch_html(watch_shot, W, WATCH_WIDTH[frame])
+    elif layout == "paper":
+        paper = os.path.join(RAW, tile["paper"])
+        if not os.path.exists(paper):
+            fail(f"{device_key}: no printed page {paper}")
+        paper_w, phone_w = PAPER_WIDTH[frame]
+        url = ("file:///nonexistent" if BREAK_URLS else "file://") + paper
+        devices = (f'<div class="paper" style="width:{paper_w * W:.1f}px" data-follow><img src="{url}"></div>'
+                   + device_html(frame, shot, W, "paper", native, stand_in, fill, "found", width=phone_w))
     else:
         devices = device_html(frame, shot, W, layout, native, stand_in, fill, width=tile.get("width"))
 
@@ -261,7 +272,7 @@ def render_tile(spec, device_key, device, style, voice, index, tile, out_dir, fi
     # The watch tile takes its copy block and phone placement from its host layout's rules.
     host = WATCH_HOST[frame] if layout == "watch" else layout
     layout_class = f"layout-{host} layout-watch" if layout == "watch" else f"layout-{layout}"
-    max_copy = {"top": 0.30, "tilt": 0.30, "features": 0.52, "book": 0.30, "wide": 0.30}.get(host, 0.80)
+    max_copy = {"top": 0.30, "tilt": 0.30, "features": 0.52, "book": 0.30, "wide": 0.30, "paper": 0.30 if orientation == "portrait" else 0.80}.get(host, 0.80)
     badge = f'<div class="standin-badge">STAND-IN · {html.escape(device["name"])} capture pending</div>' if stand_in else ""
     page = f"""<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="file://{MARKETING}/base.css">

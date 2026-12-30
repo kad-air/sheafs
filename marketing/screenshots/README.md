@@ -35,7 +35,7 @@ App Store listing's voice), the look in `marketing/base.css` and `marketing/styl
 #    sessions use it. Ask needs Apple Intelligence on this Mac (the simulator uses the host's model).
 OUT=/tmp/sheafs-screenshots scripts/screenshots iphone ipad
 OUT=/tmp/sheafs-screenshots /tmp/sheafs-sim/with-sim scripts/screenshots duo
-rsync -a --delete --exclude '.*' /tmp/sheafs-screenshots/ marketing/screenshots/raw/
+rsync -a --delete --exclude '.*' --exclude /watch --exclude /print /tmp/sheafs-screenshots/ marketing/screenshots/raw/
 
 # 2. Captioned tiles, and the upload sets in order (fails on a wrong size, alpha, overflowing copy,
 #    a screenshot that did not load, a stand-in, or a set over 10). `scripts/marketing --selftest`
@@ -90,6 +90,12 @@ ASC_READ_ONLY=1 asc screenshots download --version-localization <localization id
   simulators at once overload this Mac. The watchOS simulator can't override the status bar, so its
   clock is the time it was taken. To make it again, re-take it the same way and keep the page in step
   with `WATCH_AT` in `scripts/screenshots`.
+- **Find My Page** ("Carry on from the paperback."): the paper page is `raw/print/pride-61.png`, page 61 of
+  the Gutenberg Pride set in EB Garamond by `scripts/find-page-photos --flat marketing/screenshots/raw/print/pride-61.png 61`.
+  `scripts/screenshots` gives the app that same picture as a photo (`-SheafsFindPage`), so the phone shows where
+  Find My Page really landed, the page's first words painted. The camera itself isn't shown: a simulator has none.
+- **Hands-Free** ("Look, no hands."): the Hands-Free sheet with everything on (`-SheafsHandsFree demo`, DEBUG
+  only). The switches are saved, so these are the last shots of a run.
 - **The watch sets' sources** (`raw/watch/watch-series10-remote.png`, `watch-series3-remote.png`) are App
   Store Connect's full-size copies of what 0.3 shipped with (Apple serves them re-encoded, pixel for pixel):
   the watch app showing "Pride and Prejudice, 136 of 453" (the count of the Gutenberg edition in
