@@ -1095,6 +1095,10 @@ does turn it into an app's mask: Orientation Landscape, `scripts/check-orientati
 can only be checked on the phone (`[layout] … camera=… orientation=…`); a window of that size without a fold is the
 cover display. The text starts 2 pt below the hole (Books runs right up to it), and the running head
 (`PageView.headFrame`) narrows symmetrically to stay clear of it. Don't bring occlusions back.
+🔴 With the microphone on, iOS grows the hole into a black pill (portrait: (399⅔, 25⅔, 37 × 62⅓), off
+a phone's screenshot) that covered the end of the first line, so while Voice is switched ON
+(`voiceTurns`, not while it is listening: that stops for every sheet) the text keeps clear of
+`CoverCamera.listening` instead. Landscape is a guess with room both ways until somebody sees it.
 Folio band 30 pt. On a SINGLE page
 the folio is centred ~50 pt above the display's bottom edge, like Books: the page frame stops at the
 bottom safe area, since the home indicator is right under the folio. 🔴 A SPREAD's pages run down to
