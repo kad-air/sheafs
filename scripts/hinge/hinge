@@ -63,7 +63,7 @@ helper_path() {
   if [[ ! -x "$bin" ]]; then
     mkdir -p "$CACHE_DIR"
     xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0 -O2 \
-      -o "$bin.tmp" "$HELPER_SRC" -framework IOKit -framework CoreFoundation \
+      -o "$bin.tmp" "$HELPER_SRC" -framework IOKit -framework CoreFoundation -lobjc \
       || die "failed to build helper"
     codesign -f -s - "$bin.tmp" >/dev/null 2>&1 || die "failed to sign helper"
     mv "$bin.tmp" "$bin"
@@ -84,26 +84,7 @@ set_angle() {
 }
 
 get_angle() {
-  local udid out pid angle=""
-  udid="$(resolve_udid)"
-  out="$(mktemp)"
-  xcrun devicectl device motion hinge-angle -d "$udid" --session-timeout 5 -t 10 >"$out" 2>&1 &
-  pid=$!
-  for _ in $(seq 1 80); do
-    angle="$(grep -m1 -oE 'Angle: *[0-9]+([.,][0-9]+)?' "$out" | grep -oE '[0-9]+([.,][0-9]+)?' | tr , . || true)"
-    [[ -n "$angle" ]] && break
-    kill -0 "$pid" 2>/dev/null || break
-    sleep 0.1
-  done
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  if [[ -z "$angle" ]]; then
-    cat "$out" >&2
-    rm -f "$out"
-    die "failed to read hinge angle"
-  fi
-  rm -f "$out"
-  echo "$angle"
+  run_helper get || die "failed to read hinge angle"
 }
 
 main() {

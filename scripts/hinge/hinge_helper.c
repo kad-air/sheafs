@@ -8,10 +8,18 @@
 //   hinge_helper set <degrees>
 //   hinge_helper sweep <from> <to> <seconds>
 //   hinge_helper orient <portrait|landscape-left|landscape-right|faceup|facedown>
+//   hinge_helper get
+//
+// `get` asks CoreMotion for the angle it measures (CMAngleManager, private): `devicectl device motion
+// hinge-angle`, which read it before, is gone from Xcode 27.2.
 
 #include <CoreFoundation/CoreFoundation.h>
+#include <dispatch/dispatch.h>
+#include <dlfcn.h>
 #include <mach/mach_time.h>
 #include <math.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -77,14 +85,45 @@ static int send_orientation(IOHIDEventSystemClientRef client, const char *name) 
     return 0;
 }
 
+// Prints the measured angle, or fails: never the angle that was asked for.
+static int print_angle(void) {
+    dlopen("/System/Library/Frameworks/CoreMotion.framework/CoreMotion", RTLD_NOW);
+    Class managerClass = objc_getClass("CMAngleManager"), queueClass = objc_getClass("NSOperationQueue");
+    SEL start = sel_registerName("startAngleUpdatesToQueue:handler:");
+    if (!managerClass || !queueClass || !class_getInstanceMethod(managerClass, start)) {
+        fprintf(stderr, "hinge_helper: this runtime's CoreMotion has no CMAngleManager\n");
+        return 1;
+    }
+    id (*make)(Class, SEL) = (id (*)(Class, SEL))objc_msgSend;
+    id manager = make(managerClass, sel_registerName("new")), queue = make(queueClass, sel_registerName("new"));
+
+    __block float degrees = -1;
+    dispatch_semaphore_t read = dispatch_semaphore_create(0);
+    void (^handler)(id) = ^(id angle) {
+        if (!angle || !((BOOL (*)(id, SEL))objc_msgSend)(angle, sel_registerName("isAngleValid"))) return;
+        // Not `angleDegrees`: that one is eased, and rests up to 4° off a half-open hinge.
+        degrees = ((float (*)(id, SEL))objc_msgSend)(angle, sel_registerName("mechanicalAngleDegrees"));
+        dispatch_semaphore_signal(read);
+    };
+    ((void (*)(id, SEL, id, id))objc_msgSend)(manager, start, queue, (id)handler);
+    if (dispatch_semaphore_wait(read, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0) {
+        fprintf(stderr, "hinge_helper: no valid hinge angle within 5 s\n");
+        return 1;
+    }
+    printf("%.2f\n", degrees);
+    return 0;
+}
+
 static int usage(void) {
     fprintf(stderr, "usage: hinge_helper set <degrees>\n"
                     "       hinge_helper sweep <from> <to> <seconds>\n"
-                    "       hinge_helper orient <portrait|landscape-left|landscape-right|faceup|facedown>\n");
+                    "       hinge_helper orient <portrait|landscape-left|landscape-right|faceup|facedown>\n"
+                    "       hinge_helper get\n");
     return 64;
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "get") == 0) return print_angle();
     if (argc < 3) return usage();
 
     IOHIDEventSystemClientRef client = IOHIDEventSystemClientCreateWithType(NULL, kClientTypeSimple, NULL);

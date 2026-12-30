@@ -150,6 +150,8 @@ scripts/release                   # fallback only (Xcode Cloud ships, below): ar
                                   #   (ASC_KEY_PATH/ASC_KEY_ID/ASC_ISSUER_ID; build = commit count,
                                   #   refuses a dirty tree; --no-upload archives and checks only)
 scripts/hinge/hinge 110           # fold the booted Duo simulator (0 closed … 180 flat); `get` reads it
+                                  #   back from CoreMotion (private CMAngleManager; Xcode 27.2 dropped
+                                  #   `devicectl device motion hinge-angle`)
 scripts/gen-symbol [preview.svg]  # redraws the control's icon (SheafsWidget/…/sheafs.symbolset/sheafs.svg);
                                   #   a uv script (shapely); commit the SVG, the build validates it
 scripts/gen-icon [--preview DIR]  # redraws the APP icon (AppIcon.appiconset: light, dark, tinted 1024s) and
