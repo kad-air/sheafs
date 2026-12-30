@@ -16,6 +16,9 @@ final class PagerProxy {
     func drawMarkupDemo(_ spec: String) -> Int { controller?.drawMarkupDemo(spec) ?? 0 }
 #endif
     var hostView: UIView? { controller?.viewIfLoaded }
+    var hasSelection: Bool { controller?.selection != nil }
+    /// What the page (or spread) on screen holds; nil until the pager is up.
+    var pageContent: PageContent? { controller?.pageContent }
 }
 
 /// A transaction in which the BOOK slides with the Ask pane (`ReaderView.openAsk` pushing a left
@@ -90,6 +93,9 @@ struct ReaderView: View {
     @State private var remotePrompt: RemotePrompt?
     @State private var pagerProxy = PagerProxy()
     @State private var volumeButtons = VolumeButtonPager()
+    /// Page turns by voice, head tilt and timer (`HandsFree`), and the sheet with their switches.
+    @State private var handsFree = HandsFree()
+    @State private var showHandsFree = false
     /// Holds the screen on while pages turn, lets it sleep once they stop (`ScreenAwake`).
     @State private var screenAwake = ScreenAwake()
     @State private var pushTask: Task<Void, Never>?
@@ -276,10 +282,17 @@ struct ReaderView: View {
             // Back from the lock screen or another app: reading again.
             if phase == .active { screenAwake.activity("scene active") }
         }
-        .onChange(of: settings.screenAwake, initial: true) { _, window in
-            screenAwake.start(window: awakeSeconds(window), reason: "setting \(window.title)")
+        .onChange(of: awakeWindow, initial: true) { _, window in
+            screenAwake.start(window: window, reason: "setting \(settings.screenAwake.title)")
         }
-        .background { TouchActivityReader { screenAwake.activity("touch") } }
+        .background {
+            TouchActivityReader {
+                screenAwake.activity("touch")
+                handsFree.presence()
+            }
+        }
+        .modifier(HandsFreeReader(handsFree: handsFree, wanted: handsFreeWanted, proxy: pagerProxy, location: session?.location,
+                                  ink: Color(uiColor: palette.secondary), isPresented: $showHandsFree))
         .onChange(of: volumeButtonsArmed, initial: true) { _, armed in
             armVolumeButtons(armed)
         }
@@ -532,6 +545,10 @@ struct ReaderView: View {
         }
         .visibilityPriority(.high)
         ToolbarOverflowMenu {
+            Section {
+                Button("Hands-Free", systemImage: "hand.raised.slash") { openHandsFree() }
+                    .disabled(session?.isReady != true)
+            }
             Button("Find My Page", systemImage: "text.viewfinder") { openFindPage() }
                 .disabled(session?.isReady != true)
             Button("Sync Position Now", systemImage: "arrow.triangle.2.circlepath") {
@@ -601,9 +618,33 @@ struct ReaderView: View {
     /// floating panels (quick appearance, Ask) leave them turning pages, as the edge taps do. Leaving
     /// the foreground stops them, so Control Center's volume works and they re-arm on return.
     private var volumeButtonsArmed: Bool {
-        (settings.volumeButtonsTurn || volumeProbeRequested) && scenePhase == .active && session?.isReady == true && regions != nil
+        (settings.volumeButtonsTurn || volumeProbeRequested) && bookIsInFront
+    }
+
+    /// The book is on screen, the app is active, and no sheet or picture is over the pages.
+    private var bookIsInFront: Bool {
+        scenePhase == .active && session?.isReady == true && regions != nil
             && !showContents && !showAppearance && !showSearch && shownFindPage == nil && footnote == nil && editingAnnotation == nil && !pagerSheet
-            && viewedImage == nil
+            && viewedImage == nil && !showHandsFree
+    }
+
+    /// What of the hands-free page turning should run now. Never with Ask up (its question can be
+    /// dictated, with the same microphone) or while marking up. The timer also waits while the bars or
+    /// the quick appearance panel are up: a tap in the middle is its pause.
+    private var handsFreeWanted: HandsFree.Wanted {
+        let reads = bookIsInFront && !showAsk && !markingUp && remotePrompt == nil
+        return HandsFree.Wanted(voice: settings.voiceTurns && reads, tilt: settings.tiltTurns && reads,
+                                tiltIsReversed: settings.tiltIsReversed,
+                                timer: handsFree.timerIsOn && reads && !chromeVisible && !showQuickAppearance,
+                                wordsPerMinute: settings.autoTurnWordsPerMinute)
+    }
+
+    private func openHandsFree() {
+        withAnimation(.snappy) {
+            chromeVisible = false
+            showQuickAppearance = false
+        }
+        showHandsFree = true
     }
 
     /// `-SheafsVolumeProbe` (a debug launch argument) arms the buttons whatever the setting says.
@@ -644,6 +685,14 @@ struct ReaderView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             armVolumeButtonsWhenPagerIsUp(tries: tries - 1)
         }
+    }
+
+    /// How long the screen stays on after a turn or a touch: the setting's window, but at least
+    /// `HandsFree.awake` with anything hands-free on, when nobody touches the screen.
+    private var awakeWindow: TimeInterval? {
+        let chosen = awakeSeconds(settings.screenAwake)
+        guard settings.voiceTurns || settings.tiltTurns || handsFree.timerIsOn else { return chosen }
+        return max(chosen ?? 0, HandsFree.awake)
     }
 
     /// The setting's window in seconds; `-SheafsAwakeSeconds <n>` (a launch argument) replaces it,
@@ -1189,11 +1238,22 @@ struct ReaderView: View {
         bookmarkFromLaunchArgument(session: fresh)
         openImageFromLaunchArgument(session: fresh)
         tapCenterFromLaunchArgument()
+        handsFreeFromLaunchArgument()
 #if DEBUG
         demoFromLaunchArguments(session: fresh)
 #endif
         if let remote = await sync.pull(for: book) {
             offer(remote, session: fresh, force: false)
+        }
+    }
+
+    /// `-SheafsHandsFree timer|open` (with `-SheafsOpen`): starts the page timer, or opens the
+    /// Hands-Free sheet.
+    private func handsFreeFromLaunchArgument() {
+        switch UserDefaults.standard.string(forKey: "SheafsHandsFree") {
+        case "timer": handsFree.timerIsOn = true
+        case "open": openHandsFree()
+        default: break
         }
     }
 

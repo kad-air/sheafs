@@ -17,10 +17,16 @@ struct SettingsView: View {
                     } label: {
                         row("Appearance", systemImage: "textformat.size", value: settings.theme.title)
                     }
+                    NavigationLink {
+                        HandsFreeView()
+                    } label: {
+                        row("Hands-Free", systemImage: "hand.raised.slash",
+                            value: settings.voiceTurns || settings.tiltTurns ? "On" : "Off")
+                    }
                 } header: {
                     Text("Reading")
                 } footer: {
-                    Text("Theme, font, text size, spacing and page-turn options for the reader.")
+                    Text("Theme, font, text size, spacing and page-turn options for the reader. Hands-Free turns pages by voice, head tilt or timer.")
                 }
 
                 Section {

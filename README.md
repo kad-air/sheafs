@@ -32,6 +32,9 @@ Website: https://kad-air.github.io/sheafs/ (the `docs/` folder, published by Git
   positions are written as CREngine xpointers, the dialect KOReader and CrossPoint use.
 - **Volume buttons turn pages** if you want them to (Settings → Appearance → Reading): up for
   the next page, down for the previous one.
+- **Hands-free page turns** (Hands-Free in the reader's menu or Settings, all off to begin with): say
+  "next" or "back", tilt your head with AirPods in, or let pages turn on a timer at your reading
+  speed. Listening and head tracking happen on the device, and nothing is kept.
 - **Open in Sheafs** from Files, AirDrop and the share sheet, or drop EPUBs into the app's
   Documents folder.
 
