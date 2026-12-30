@@ -401,6 +401,15 @@ MARKED='^\[demo\] markup: done'
 WATCH_AT=0.1872
 WATCH_PAGE='^\[folio\] .*strip="136 of 705 '
 
+# Find My Page: the tile lays this printed page (page 61 of the Gutenberg Pride, scripts/find-page-photos
+# --flat) beside the phone, and the app is given the same picture as a photo: the shot is where it really
+# landed, in Standard Ebooks' edition, with the page's first words painted. Fails unless it found the page.
+PAPER=$PWD/marketing/screenshots/raw/print/pride-61.png
+FOUND='^\[find-page\] jump'
+# Hands-Free, everything on (DEBUG `-SheafsHandsFree demo`). The switches are saved settings, so these
+# are the last shots of a run, after night, back on the paper theme.
+HANDS_FREE='^\[demo\] hands-free'
+
 # Every Duo pose. Libraries first: opening a book reorders them.
 shots_duo() {
   shot duo-inner/inner-landscape-1-library.png   inner portrait        180 -
@@ -438,13 +447,18 @@ shots_duo() {
   # The watch tile's phone: the spread whose right page is the one the committed watch screen names.
   shot duo-inner/inner-landscape-11-watch.png    inner portrait        180 "$SPREAD"  -SheafsOpen Pride -SheafsGoTo "$WATCH_AT"
   require duo-inner/inner-landscape-11-watch.png "$WATCH_PAGE" "Pride is not on the page the watch screen names (136 of 705)"
-  # Night last: the theme is a saved setting.
+  UNTIL=$FOUND SETTLE=4 \
+  shot duo-cover/cover-portrait-8-find-page.png  cover portrait          0 "$COVER"   -SheafsOpen Pride -SheafsGoTo 0.02 -SheafsFindPage "$PAPER"
+  # Night near the end: the theme is a saved setting.
   SETTLE=9 \
   shot duo-inner/inner-landscape-7-night.png     inner portrait        180 "$SPREAD"  -SheafsOpen Dracula -SheafsGoTo 0.05 \
     -SheafsThemeSwitch night
   SETTLE=9 \
   shot duo-cover/cover-portrait-6-night.png      cover portrait          0 "$COVER"   -SheafsOpen Dracula -SheafsGoTo 0.05 \
     -SheafsThemeSwitch night
+  UNTIL=$HANDS_FREE SETTLE=9 \
+  shot duo-inner/inner-landscape-12-hands-free.png inner portrait      180 "$SPREAD"  -SheafsOpen Pride -SheafsGoTo 0.05 \
+    -SheafsThemeSwitch paper -SheafsHandsFree demo
 }
 
 # The iPhone and iPad: portrait, one page, one display.
@@ -493,9 +507,14 @@ shots_single_display() {
     shot "$d/$d-portrait-13-watch.png"   "$d" - - "$SINGLE" -SheafsOpen Pride -SheafsGoTo "$WATCH_AT"
     require "$d/$d-portrait-13-watch.png" "$WATCH_PAGE" "Pride is not on the page the watch screen names (136 of 705)"
   fi
-  # Night last: the theme is a saved setting.
+  UNTIL=$FOUND SETTLE=4 \
+  shot "$d/$d-portrait-14-find-page.png" "$d" - - "$SINGLE" -SheafsOpen Pride -SheafsGoTo 0.02 -SheafsFindPage "$PAPER"
+  # Night near the end: the theme is a saved setting.
   SETTLE=9 \
   shot "$d/$d-portrait-6-night.png"      "$d" - - "$SINGLE" -SheafsOpen Dracula -SheafsGoTo 0.05 -SheafsThemeSwitch night
+  UNTIL=$HANDS_FREE SETTLE=9 \
+  shot "$d/$d-portrait-15-hands-free.png" "$d" - - "$SINGLE" -SheafsOpen Pride -SheafsGoTo 0.05 \
+    -SheafsThemeSwitch paper -SheafsHandsFree demo
 }
 
 run_device() {

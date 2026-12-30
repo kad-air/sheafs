@@ -7,6 +7,9 @@ Chrome, lying at a slant on a table under uneven light.
       page-N.png      page N alone, a sliver of the page before it at the edge
       spread-N.png    the open book at pages N and N + 1
       sideways-N.png  page N, the photo turned a quarter
+  scripts/find-page-photos --flat <file.png> <print page>
+      page N alone, whole and upright, set in EB Garamond: the paper page on the App Store's Find My Page
+      tile (marketing/screenshots/raw/print/), and the photo scripts/screenshots gives the app for it
   CHROME=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 """
 import html, os, re, subprocess, sys, tempfile, zipfile
@@ -55,10 +58,10 @@ body { margin: 0; background: #5b4a3a; overflow: hidden; perspective: 2600px; }
 """
 
 
-def render(path, book, size, transform):
+def render(path, book, size, transform, extra=""):
     width, height = size
-    document = (f'<!doctype html><html lang="en"><meta charset="utf-8"><style>{STYLE}</style>'
-                f'<div class="book" style="{transform}">{book}</div><div class="light"></div></html>')
+    document = (f'<!doctype html><html lang="en"><meta charset="utf-8"><style>{STYLE}{extra}</style>'
+                f'<div class="book" style="{transform}">{book}</div>{'' if extra else '<div class="light"></div>'}</html>')
     with tempfile.TemporaryDirectory() as folder:
         source = os.path.join(folder, "photo.html")
         with open(source, "w", encoding="utf-8") as f:
@@ -70,7 +73,21 @@ def render(path, book, size, transform):
         sys.exit(f"find-page-photos: Chrome wrote no {path}: {result.stderr[-300:]}")
 
 
+FLAT = """
+@font-face { font-family: Print; src: url("file://%s"); }
+body { margin: 0; background: #f1e8d5; }
+.page { width: 800px; height: 1280px; padding: 78px 84px 0; font: 28px/1.36 Print; }
+.left, .right { box-shadow: none; }
+.head { position: relative; } .head span { position: absolute; right: 0; }
+""" % os.path.abspath(os.path.join(os.path.dirname(__file__), "../Sheafs/Resources/Fonts/EBGaramond-Regular.ttf"))
+
+
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "--flat":
+        path, label = os.path.abspath(sys.argv[2]), sys.argv[3]
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        render(path, page(label, print_pages()[label], "right"), (800, 1280), "", FLAT)
+        return
     out, labels = os.path.abspath(sys.argv[1]), sys.argv[2:]
     os.makedirs(out, exist_ok=True)
     pages = print_pages()
