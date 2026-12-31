@@ -10,7 +10,7 @@ struct HandsFreeView: View {
     /// What is on the page behind the sheet.
     var page: PageContent?
     @State private var microphoneIsDenied = VoicePageTurner.microphoneIsDenied
-    @State private var motionIsDenied = HeadTiltPageTurner.isDenied
+    @State private var motionIsDenied = ChinRaisePageTurner.isDenied
 
     var body: some View {
         @Bindable var settings = settings
@@ -26,16 +26,12 @@ struct HandsFreeView: View {
                 }
             }
             Section {
-                Toggle("AirPods Head Tilt", systemImage: "airpods.pro", isOn: $settings.tiltTurns)
-                if settings.tiltTurns {
-                    Toggle("Swap left and right", isOn: $settings.tiltIsReversed)
-                }
+                Toggle("AirPods Chin Raise", systemImage: "airpods.pro", isOn: $settings.chinTurns)
             } footer: {
                 if motionIsDenied {
-                    Text(HeadTiltPageTurner.denied)
+                    Text(ChinRaisePageTurner.denied)
                 } else {
-                    Text("Tilt your head quickly to the \(settings.tiltIsReversed ? "left" : "right") and back for the next page, "
-                        + "to the \(settings.tiltIsReversed ? "right" : "left") for the one before. Needs AirPods with motion sensors.")
+                    Text("Raise your chin a little and bring it straight back for the next page. Needs AirPods with motion sensors.")
                 }
             }
             Section {

@@ -21,12 +21,12 @@ struct SettingsView: View {
                         HandsFreeView()
                     } label: {
                         row("Hands-Free", systemImage: "hand.raised.slash",
-                            value: settings.voiceTurns || settings.tiltTurns ? "On" : "Off")
+                            value: settings.voiceTurns || settings.chinTurns ? "On" : "Off")
                     }
                 } header: {
                     Text("Reading")
                 } footer: {
-                    Text("Theme, font, text size, spacing and page-turn options for the reader. Hands-Free turns pages by voice, head tilt or timer.")
+                    Text("Theme, font, text size, spacing and page-turn options for the reader. Hands-Free turns pages by voice, head movement or timer.")
                 }
 
                 Section {

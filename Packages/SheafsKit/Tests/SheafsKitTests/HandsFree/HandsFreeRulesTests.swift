@@ -63,61 +63,58 @@ struct SpokenPageTurnsTests {
     }
 }
 
-struct HeadTiltDetectorTests {
+struct ChinRaiseDetectorTests {
+    private enum Axis { case up, side, turn }
+
     /// Feeds movements at the headphones' 25 readings a second, each `(degrees, about, seconds)` at a
-    /// constant rate, and returns the turns it gave.
-    private enum Axis { case side, up, turn }
-    private func run(_ moves: [(Double, Axis, Double)], rate: Double = 25) -> [PageTurnDirection] {
-        var detector = HeadTiltDetector()
+    /// constant rate, and returns how many raises it counted.
+    private func raises(_ moves: [(Double, Axis, Double)], rate: Double = 25) -> Int {
+        var detector = ChinRaiseDetector()
         var time = 100.0
-        var turns: [PageTurnDirection] = []
-        for (degrees, axis, seconds) in [(0, .side, 0.2)] + moves {
+        var raises = 0
+        for (degrees, axis, seconds) in [(0, .up, 0.2)] + moves {
             let count = Int((seconds * rate).rounded())
             let speed = degrees / (Double(count) / rate)
             for _ in 0 ..< count {
                 time += 1 / rate
-                if let turn = detector.read(side: axis == .side ? speed : 0, up: axis == .up ? speed : 0,
-                                            turn: axis == .turn ? speed : 0, at: time) { turns.append(turn) }
+                if detector.read(up: axis == .up ? speed : 0, side: axis == .side ? speed : 0,
+                                 turn: axis == .turn ? speed : 0, at: time) { raises += 1 }
             }
         }
-        return turns
+        return raises
     }
 
-    @Test func rightIsNextAndLeftIsBack() {
-        #expect(run([(22, .side, 0.3), (-22, .side, 0.3), (0, .side, 1)]) == [.next])
-        #expect(run([(-22, .side, 0.3), (22, .side, 0.3), (0, .side, 1)]) == [.previous])
+    @Test func everyRaisedChinCountsOnce() {
+        let raise: [(Double, Axis, Double)] = [(13, .up, 0.3), (-13, .up, 0.3), (0, .up, 0.6)]
+        #expect(raises(raise) == 1)
+        #expect(raises(raise + raise + raise) == 3)
+        #expect(raises([(16, .up, 0.3), (-30, .up, 0.4), (14, .up, 0.3), (0, .up, 1)]) == 1, "swinging past level")
     }
 
-    /// The head swings a little past level on its way back; that is not a tilt the other way.
-    @Test func swingingPastLevelIsNotASecondTilt() {
-        #expect(run([(24, .side, 0.3), (-42, .side, 0.4), (18, .side, 0.3), (0, .side, 1)]) == [.next])
+    /// However the head rests is level: after leaning back a raise from there still counts.
+    @Test func aRaiseCountsFromWhereverTheHeadRests() {
+        #expect(raises([(40, .up, 0.6), (0, .up, 3), (13, .up, 0.3), (-13, .up, 0.3), (0, .up, 1)]) == 1)
     }
 
-    @Test func twoTiltsAreTwoTurns() {
-        let tilt: [(Double, Axis, Double)] = [(22, .side, 0.3), (-22, .side, 0.3), (0, .side, 0.6)]
-        #expect(run(tilt + tilt) == [.next, .next])
-    }
-
-    @Test func readingMovementsTurnNothing() {
-        #expect(run([(9, .side, 0.3), (-9, .side, 0.3), (0, .side, 1)]) == [], "a small lean")
-        #expect(run([(30, .side, 0.5), (0, .side, 3), (-30, .side, 0.5), (0, .side, 3)]) == [], "settling on a pillow, and up again")
-        #expect(run([(25, .up, 0.3), (-25, .up, 0.3), (0, .side, 1)]) == [], "a nod")
-        #expect(run([(60, .turn, 0.4), (-60, .turn, 0.4), (0, .side, 1)]) == [], "a look around")
-        #expect(run([(20, .side, 2), (-20, .side, 2), (0, .side, 1)]) == [], "a slow sway")
-    }
-
-    /// However the head rests is level: after settling to one side a tilt from there still counts.
-    @Test func aTiltCountsFromWhereverTheHeadRests() {
-        #expect(run([(40, .side, 0.6), (0, .side, 3), (22, .side, 0.3), (-22, .side, 0.3), (0, .side, 1)]) == [.next])
+    @Test func readingMovementsAreNotARaise() {
+        #expect(raises([(-15, .up, 0.3), (15, .up, 0.3), (0, .up, 1)]) == 0, "the chin down and back")
+        #expect(raises([(-15, .up, 0.25), (28, .up, 0.4), (-26, .up, 0.4), (13, .up, 0.25), (0, .up, 1)]) == 0, "nodding yes")
+        #expect(raises([(-8, .up, 0.2), (20, .up, 0.3), (-16, .up, 0.3), (4, .up, 0.2), (0, .up, 1)]) == 0, "a small nod")
+        #expect(raises([(6, .up, 0.3), (-6, .up, 0.3), (0, .up, 1)]) == 0, "from the foot of a page to its top")
+        #expect(raises([(25, .up, 0.4), (0, .up, 2), (-25, .up, 0.4), (0, .up, 2)]) == 0, "looking up at somebody, and back")
+        #expect(raises([(12, .up, 2), (-12, .up, 2), (0, .up, 1)]) == 0, "a slow sway")
+        #expect(raises([(60, .turn, 0.4), (-60, .turn, 0.4), (0, .up, 1)]) == 0, "a look around")
+        #expect(raises([(22, .side, 0.3), (-22, .side, 0.3), (0, .up, 1)]) == 0, "a tilt to the right")
+        #expect(raises([(-22, .side, 0.3), (22, .side, 0.3), (0, .up, 1)]) == 0, "a tilt to the left")
     }
 
     @Test func aGapInTheReadingsStartsOver() {
-        var detector = HeadTiltDetector()
-        _ = detector.read(side: 0, up: 0, turn: 0, at: 0)
-        for i in 1 ... 8 { _ = detector.read(side: 70, up: 0, turn: 0, at: Double(i) * 0.04) }
-        var turns: [PageTurnDirection] = []
-        for i in 0 ..< 10 { if let turn = detector.read(side: -70, up: 0, turn: 0, at: 5 + Double(i) * 0.04) { turns.append(turn) } }
-        #expect(turns == [])
+        var detector = ChinRaiseDetector()
+        _ = detector.read(up: 0, side: 0, turn: 0, at: 0)
+        for i in 1 ... 8 { _ = detector.read(up: 45, side: 0, turn: 0, at: Double(i) * 0.04) }
+        var raises = 0
+        for i in 0 ..< 10 where detector.read(up: -45, side: 0, turn: 0, at: 5 + Double(i) * 0.04) { raises += 1 }
+        #expect(raises == 0)
     }
 }
 

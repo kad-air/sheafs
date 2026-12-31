@@ -4,7 +4,7 @@ import SheafsKit
 import Testing
 @testable import Sheafs
 
-/// The app's side of hands-free page turning; what counts as a command, a tilt or a page's time is
+/// The app's side of hands-free page turning; what counts as a command, a raised chin or a page's time is
 /// SheafsKit's (`HandsFreeRulesTests`).
 @MainActor
 struct HandsFreeTests {
@@ -18,7 +18,7 @@ struct HandsFreeTests {
         """#
         let stored = try JSONDecoder().decode(ReaderSettings.Stored.self, from: Data(saved.utf8))
         #expect(stored.fontSize == 23)
-        #expect(stored.voiceTurns == nil && stored.tiltTurns == nil && stored.tiltIsReversed == nil)
+        #expect(stored.voiceTurns == nil && stored.tiltTurns == nil)
         #expect(stored.autoTurnWordsPerMinute == nil)
     }
 

@@ -3,10 +3,10 @@ import Observation
 import SheafsKit
 import os
 
-/// Turns pages with a quick tilt of the head to one side and back, read from the motion sensors in
-/// AirPods (`HeadTiltDetector` tells a tilt from other movement): right is next, left is back.
+/// Turns to the next page when the chin goes up a little and straight back, read from the motion
+/// sensors in AirPods (`ChinRaiseDetector` tells that from other movement). There is no going back.
 @Observable
-final class HeadTiltPageTurner {
+final class ChinRaisePageTurner {
     enum Status: Equatable {
         case off
         /// Started, but nothing has arrived: no AirPods in, or connected elsewhere.
@@ -18,9 +18,9 @@ final class HeadTiltPageTurner {
     private(set) var status = Status.off
 
     @ObservationIgnored private let manager = CMHeadphoneMotionManager()
-    @ObservationIgnored private var detector = HeadTiltDetector()
-    @ObservationIgnored private var onTurn: ((PageTurnDirection) -> Void)?
-    @ObservationIgnored private let log = Logger(subsystem: "io.sheafs.reader", category: "tilt")
+    @ObservationIgnored private var detector = ChinRaiseDetector()
+    @ObservationIgnored private var onRaise: (() -> Void)?
+    @ObservationIgnored private let log = Logger(subsystem: "io.sheafs.reader", category: "chin")
 
     static let denied = "Sheafs can’t read head movement. You can allow Motion & Fitness in the Settings app."
     static var isDenied: Bool {
@@ -28,8 +28,8 @@ final class HeadTiltPageTurner {
         return status == .denied || status == .restricted
     }
 
-    func start(onTurn: @escaping (PageTurnDirection) -> Void) {
-        guard self.onTurn == nil else { return }
+    func start(onRaise: @escaping () -> Void) {
+        guard self.onRaise == nil else { return }
         guard manager.isDeviceMotionAvailable else {
             set(.failed("This device can’t read head movement from AirPods."))
             return
@@ -38,8 +38,8 @@ final class HeadTiltPageTurner {
             set(.failed(Self.denied))
             return
         }
-        self.onTurn = onTurn
-        detector = HeadTiltDetector()
+        self.onRaise = onRaise
+        detector = ChinRaiseDetector()
         set(.waiting)
         // Asks for permission the first time.
         manager.startDeviceMotionUpdates(to: .main) { @Sendable [weak self] motion, _ in
@@ -51,28 +51,28 @@ final class HeadTiltPageTurner {
     func stop() {
         guard status != .off else { return }
         manager.stopDeviceMotionUpdates()
-        onTurn = nil
+        onRaise = nil
         set(.off)
     }
 
     private func read(_ reading: (rate: CMRotationRate, time: TimeInterval)?) {
-        guard onTurn != nil else { return }
+        guard onRaise != nil else { return }
         guard let reading else {
             if Self.isDenied {
                 manager.stopDeviceMotionUpdates()
-                onTurn = nil
+                onRaise = nil
                 set(.failed(Self.denied))
             }
             return
         }
         if status != .reading { set(.reading) }
         // The headphones' axes: x ear to ear, y out of the face, z up through the crown. Turning about
-        // y from up towards the right ear is positive, a tilt to the right.
+        // x from the face towards the crown is positive: the chin going up.
         let degrees = 180 / Double.pi
-        guard let turn = detector.read(side: reading.rate.y * degrees, up: reading.rate.x * degrees,
-                                       turn: reading.rate.z * degrees, at: reading.time) else { return }
-        note("tilt: \(turn)")
-        onTurn?(turn)
+        guard detector.read(up: reading.rate.x * degrees, side: reading.rate.y * degrees,
+                            turn: reading.rate.z * degrees, at: reading.time) else { return }
+        note("chin raised")
+        onRaise?()
     }
 
     private func set(_ new: Status) {
@@ -81,7 +81,7 @@ final class HeadTiltPageTurner {
     }
 
     private func note(_ line: String) {
-        print("[tilt] \(line)")
+        print("[chin] \(line)")
         log.notice("\(line, privacy: .public)")
     }
 }
