@@ -67,8 +67,8 @@ struct HeadTiltDetectorTests {
     /// Feeds movements at the headphones' 25 readings a second, each `(degrees, about, seconds)` at a
     /// constant rate, and returns the turns it gave.
     private enum Axis { case side, up, turn }
-    private func run(_ moves: [(Double, Axis, Double)], rate: Double = 25) -> [PageTurnDirection] {
-        var detector = HeadTiltDetector()
+    private func run(_ moves: [(Double, Axis, Double)], _ gesture: HeadGesture = .sidewaysTilt, rate: Double = 25) -> [PageTurnDirection] {
+        var detector = HeadTiltDetector(gesture: gesture)
         var time = 100.0
         var turns: [PageTurnDirection] = []
         for (degrees, axis, seconds) in [(0, .side, 0.2)] + moves {
@@ -111,8 +111,26 @@ struct HeadTiltDetectorTests {
         #expect(run([(40, .side, 0.6), (0, .side, 3), (22, .side, 0.3), (-22, .side, 0.3), (0, .side, 1)]) == [.next])
     }
 
+    @Test func aRaisedChinIsNextAndATiltToEitherSideIsBack() {
+        #expect(run([(13, .up, 0.3), (-13, .up, 0.3), (0, .side, 1)], .chinRaise) == [.next])
+        #expect(run([(22, .side, 0.3), (-22, .side, 0.3), (0, .side, 1)], .chinRaise) == [.previous])
+        #expect(run([(-22, .side, 0.3), (22, .side, 0.3), (0, .side, 1)], .chinRaise) == [.previous])
+        let raise: [(Double, Axis, Double)] = [(13, .up, 0.3), (-13, .up, 0.3), (0, .side, 0.6)]
+        #expect(run(raise + raise, .chinRaise) == [.next, .next])
+        #expect(run([(16, .up, 0.3), (-30, .up, 0.4), (14, .up, 0.3), (0, .side, 1)], .chinRaise) == [.next], "swinging past level")
+    }
+
+    @Test func readingMovementsAreNotAChinRaise() {
+        #expect(run([(-15, .up, 0.3), (15, .up, 0.3), (0, .side, 1)], .chinRaise) == [], "the chin down and back")
+        #expect(run([(-15, .up, 0.25), (28, .up, 0.4), (-26, .up, 0.4), (13, .up, 0.25), (0, .side, 1)], .chinRaise) == [], "nodding yes")
+        #expect(run([(-8, .up, 0.2), (20, .up, 0.3), (-16, .up, 0.3), (4, .up, 0.2), (0, .side, 1)], .chinRaise) == [], "a small nod")
+        #expect(run([(6, .up, 0.3), (-6, .up, 0.3), (0, .side, 1)], .chinRaise) == [], "from the foot of a page to its top")
+        #expect(run([(25, .up, 0.4), (0, .side, 2), (-25, .up, 0.4), (0, .side, 2)], .chinRaise) == [], "looking up at somebody, and back")
+        #expect(run([(60, .turn, 0.4), (-60, .turn, 0.4), (0, .side, 1)], .chinRaise) == [], "a look around")
+    }
+
     @Test func aGapInTheReadingsStartsOver() {
-        var detector = HeadTiltDetector()
+        var detector = HeadTiltDetector(gesture: .sidewaysTilt)
         _ = detector.read(side: 0, up: 0, turn: 0, at: 0)
         for i in 1 ... 8 { _ = detector.read(side: 70, up: 0, turn: 0, at: Double(i) * 0.04) }
         var turns: [PageTurnDirection] = []

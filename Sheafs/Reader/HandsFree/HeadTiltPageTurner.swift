@@ -3,8 +3,8 @@ import Observation
 import SheafsKit
 import os
 
-/// Turns pages with a quick tilt of the head to one side and back, read from the motion sensors in
-/// AirPods (`HeadTiltDetector` tells a tilt from other movement): right is next, left is back.
+/// Turns pages with a quick movement of the head and back, read from the motion sensors in AirPods:
+/// a raised chin, or a tilt to one side (`HeadGesture`; `HeadTiltDetector` tells one from other movement).
 @Observable
 final class HeadTiltPageTurner {
     enum Status: Equatable {
@@ -18,7 +18,7 @@ final class HeadTiltPageTurner {
     private(set) var status = Status.off
 
     @ObservationIgnored private let manager = CMHeadphoneMotionManager()
-    @ObservationIgnored private var detector = HeadTiltDetector()
+    @ObservationIgnored private var detector = HeadTiltDetector(gesture: .chinRaise)
     @ObservationIgnored private var onTurn: ((PageTurnDirection) -> Void)?
     @ObservationIgnored private let log = Logger(subsystem: "io.sheafs.reader", category: "tilt")
 
@@ -28,7 +28,7 @@ final class HeadTiltPageTurner {
         return status == .denied || status == .restricted
     }
 
-    func start(onTurn: @escaping (PageTurnDirection) -> Void) {
+    func start(_ gesture: HeadGesture, onTurn: @escaping (PageTurnDirection) -> Void) {
         guard self.onTurn == nil else { return }
         guard manager.isDeviceMotionAvailable else {
             set(.failed("This device can’t read head movement from AirPods."))
@@ -39,7 +39,7 @@ final class HeadTiltPageTurner {
             return
         }
         self.onTurn = onTurn
-        detector = HeadTiltDetector()
+        detector = HeadTiltDetector(gesture: gesture)
         set(.waiting)
         // Asks for permission the first time.
         manager.startDeviceMotionUpdates(to: .main) { @Sendable [weak self] motion, _ in
@@ -67,11 +67,12 @@ final class HeadTiltPageTurner {
         }
         if status != .reading { set(.reading) }
         // The headphones' axes: x ear to ear, y out of the face, z up through the crown. Turning about
-        // y from up towards the right ear is positive, a tilt to the right.
+        // y from up towards the right ear is positive, a tilt to the right; about x from the face towards
+        // the crown is positive, the chin going up.
         let degrees = 180 / Double.pi
         guard let turn = detector.read(side: reading.rate.y * degrees, up: reading.rate.x * degrees,
                                        turn: reading.rate.z * degrees, at: reading.time) else { return }
-        note("tilt: \(turn)")
+        note("head moved: \(turn)")
         onTurn?(turn)
     }
 

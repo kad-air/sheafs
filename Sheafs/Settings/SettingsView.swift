@@ -26,7 +26,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Reading")
                 } footer: {
-                    Text("Theme, font, text size, spacing and page-turn options for the reader. Hands-Free turns pages by voice, head tilt or timer.")
+                    Text("Theme, font, text size, spacing and page-turn options for the reader. Hands-Free turns pages by voice, head movement or timer.")
                 }
 
                 Section {

@@ -97,10 +97,10 @@ targets:
         # Find My Page: the camera over a page of the printed book.
         NSCameraUsageDescription: Sheafs reads the page you point the camera at to find your place in the book. The picture stays on your device and isn't kept.
         # Hands-free page turning (Reader/HandsFree): the microphone for "next" and "back", the AirPods'
-        # motion sensors for head tilt. Starting head tracking without its key crashes the app.
+        # motion sensors for head movement. Starting head tracking without its key crashes the app.
         NSMicrophoneUsageDescription: Sheafs listens for “next” and “back” to turn pages while a book is open. What it hears stays on your device and isn't kept.
         NSSpeechRecognitionUsageDescription: Sheafs recognizes “next” and “back” to turn pages while a book is open. What it hears stays on your device and isn't kept.
-        NSMotionUsageDescription: Sheafs turns the page when you tilt your head with AirPods in. The movement stays on your device and isn't kept.
+        NSMotionUsageDescription: Sheafs turns the page when you move your head with AirPods in. The movement stays on your device and isn't kept.
         # sheafs://open?book=<uuid>, the widget's tap (SheafsLink)
         CFBundleURLTypes:
           - CFBundleURLName: io.sheafs.reader

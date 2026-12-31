@@ -93,7 +93,7 @@ struct ReaderView: View {
     @State private var remotePrompt: RemotePrompt?
     @State private var pagerProxy = PagerProxy()
     @State private var volumeButtons = VolumeButtonPager()
-    /// Page turns by voice, head tilt and timer (`HandsFree`), and the sheet with their switches.
+    /// Page turns by voice, head movement and timer (`HandsFree`), and the sheet with their switches.
     @State private var handsFree = HandsFree()
     @State private var showHandsFree = false
     /// Holds the screen on while pages turn, lets it sleep once they stop (`ScreenAwake`).
@@ -642,7 +642,7 @@ struct ReaderView: View {
     private var handsFreeWanted: HandsFree.Wanted {
         let reads = bookIsInFront && !showAsk && !markingUp && remotePrompt == nil
         return HandsFree.Wanted(voice: settings.voiceTurns && reads, tilt: settings.tiltTurns && reads,
-                                tiltIsReversed: settings.tiltIsReversed,
+                                headGesture: settings.headGesture, tiltIsReversed: settings.tiltIsReversed,
                                 timer: handsFree.timerIsOn && reads && !chromeVisible && !showQuickAppearance,
                                 wordsPerMinute: settings.autoTurnWordsPerMinute)
     }

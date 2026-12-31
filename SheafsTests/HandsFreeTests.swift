@@ -18,7 +18,7 @@ struct HandsFreeTests {
         """#
         let stored = try JSONDecoder().decode(ReaderSettings.Stored.self, from: Data(saved.utf8))
         #expect(stored.fontSize == 23)
-        #expect(stored.voiceTurns == nil && stored.tiltTurns == nil && stored.tiltIsReversed == nil)
+        #expect(stored.voiceTurns == nil && stored.tiltTurns == nil && stored.tiltIsReversed == nil && stored.headGesture == nil)
         #expect(stored.autoTurnWordsPerMinute == nil)
     }
 

@@ -26,13 +26,22 @@ struct HandsFreeView: View {
                 }
             }
             Section {
-                Toggle("AirPods Head Tilt", systemImage: "airpods.pro", isOn: $settings.tiltTurns)
+                Toggle("AirPods Head Movement", systemImage: "airpods.pro", isOn: $settings.tiltTurns)
                 if settings.tiltTurns {
-                    Toggle("Swap left and right", isOn: $settings.tiltIsReversed)
+                    Picker("Next page", selection: $settings.headGesture) {
+                        Text("Raise Chin").tag(HeadGesture.chinRaise)
+                        Text("Tilt Sideways").tag(HeadGesture.sidewaysTilt)
+                    }
+                    if settings.headGesture == .sidewaysTilt {
+                        Toggle("Swap left and right", isOn: $settings.tiltIsReversed)
+                    }
                 }
             } footer: {
                 if motionIsDenied {
                     Text(HeadTiltPageTurner.denied)
+                } else if settings.headGesture == .chinRaise {
+                    Text("Raise your chin a little and bring it straight back for the next page. For the one before, tilt your head "
+                        + "quickly to either side and back. Needs AirPods with motion sensors.")
                 } else {
                     Text("Tilt your head quickly to the \(settings.tiltIsReversed ? "left" : "right") and back for the next page, "
                         + "to the \(settings.tiltIsReversed ? "right" : "left") for the one before. Needs AirPods with motion sensors.")

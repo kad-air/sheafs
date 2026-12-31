@@ -2,7 +2,7 @@ import Observation
 import SheafsKit
 import SwiftUI
 
-/// The reader's hands-free page turning: by voice, by a tilt of the head with AirPods in, and on a
+/// The reader's hands-free page turning: by voice, by a movement of the head with AirPods in, and on a
 /// timer. Each has its own switch; all of them turn the page a tap on its edge would. Anything else
 /// that should turn pages without a hand plugs in here: start and stop it in `apply`, and send its
 /// turns to `turn`.
@@ -12,6 +12,7 @@ final class HandsFree {
     struct Wanted: Equatable {
         var voice = false
         var tilt = false
+        var headGesture = HeadGesture.chinRaise
         var tiltIsReversed = false
         var timer = false
         var wordsPerMinute = PagePace.standard
@@ -52,9 +53,11 @@ final class HandsFree {
         if new.voice != old.voice {
             if new.voice { voice.start { [weak self] in self?.turn($0) } } else { voice.stop() }
         }
-        if new.tilt != old.tilt {
+        if new.tilt != old.tilt || (new.tilt && new.headGesture != old.headGesture) {
             tiltTask?.cancel()
-            if new.tilt { startTilt() } else { tilt.stop() }
+            tilt.stop()
+            if new.headGesture != old.headGesture { hasExplainedTilt = false }
+            if new.tilt { startTilt() }
         }
         if new.timer != old.timer || (new.timer && new.wordsPerMinute != old.wordsPerMinute) {
             pageTask?.cancel()
@@ -137,9 +140,9 @@ final class HandsFree {
     // MARK: Hints
 
     private func startTilt() {
-        tilt.start { [weak self] direction in
+        tilt.start(wanted.headGesture) { [weak self] direction in
             guard let self else { return }
-            turn(wanted.tiltIsReversed ? direction.reversed : direction)
+            turn(wanted.headGesture == .sidewaysTilt && wanted.tiltIsReversed ? direction.reversed : direction)
         }
         tiltTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -166,6 +169,10 @@ final class HandsFree {
         case .reading:
             guard !hasExplainedTilt else { return }
             hasExplainedTilt = true
+            guard wanted.headGesture == .sidewaysTilt else {
+                say("Raise your chin for next, tilt to a side for back.")
+                return
+            }
             say(wanted.tiltIsReversed ? "Tilt your head left for next, right for back." : "Tilt your head right for next, left for back.")
         case .failed(let message): say(message)
         }

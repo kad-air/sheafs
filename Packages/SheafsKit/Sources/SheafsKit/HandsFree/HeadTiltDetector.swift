@@ -1,44 +1,85 @@
 import Foundation
 
-/// Tells a deliberate sideways tilt of the head (ear towards the shoulder and straight back) from
-/// the movements of somebody reading, from headphones' rotation rate.
+/// The movement of the head that turns to the next page.
+public enum HeadGesture: String, Sendable, CaseIterable {
+    /// The chin a little up and straight back down is next; a tilt to either side is back. Easier on
+    /// the neck than tilting for every page.
+    case chinRaise
+    /// Ear towards the shoulder and straight back: right is next, left is back.
+    case sidewaysTilt
+}
+
+/// Tells a deliberate movement of the head (`HeadGesture`) from the movements of somebody reading,
+/// from headphones' rotation rate.
 ///
 /// It works from the RATE, summed up over the last few seconds, not from the attitude: lying in
 /// bed the head's pitch is near 90°, where the attitude's angles flip about. Summing with a slow
 /// leak also means there is no "upright" to calibrate: however the head rests is level.
-///
-/// A tilt counts when it comes BACK: past `threshold`, within `longest` seconds, and more sideways
-/// than anything else. Settling into the pillow doesn't come back, a look around turns more than
-/// it tilts, and a nod isn't sideways.
 public struct HeadTiltDetector: Sendable {
+    private let gesture: HeadGesture
+    private var side = HeadSwing(threshold: 15, leaves: 7, returns: 5)
+    /// A chin goes up less than a head goes over, and this is for every page: the least that still
+    /// stands out from reading.
+    private var chin = HeadSwing(threshold: 10, leaves: 5, returns: 3.5)
+
+    public init(gesture: HeadGesture) { self.gesture = gesture }
+
+    /// One reading: degrees a second about the axis out of the face (`side`, positive as the head
+    /// tilts right), ear to ear (`up`, positive as the chin rises) and up through the crown (`turn`).
+    /// Returns the turn a movement that just ended asks for.
+    public mutating func read(side sideRate: Double, up upRate: Double, turn turnRate: Double,
+                              at time: TimeInterval) -> PageTurnDirection? {
+        let sideways = side.read(sideRate, others: (upRate, turnRate), at: time)
+        switch gesture {
+        case .sidewaysTilt:
+            return sideways.map { $0 == .positive ? .next : .previous }
+        case .chinRaise:
+            // A nod starts with the chin going DOWN: it ends as a swing the other way, and its way up
+            // falls in the rest after it.
+            if chin.read(upRate, others: (sideRate, turnRate), at: time) == .positive { return .next }
+            return sideways == nil ? nil : .previous
+        }
+    }
+}
+
+/// Finds a quick swing about one axis: away from level and straight back.
+///
+/// A swing counts when it comes BACK: past `threshold`, within `longest` seconds, and more about
+/// this axis than about the others. Settling into the pillow or looking up at somebody doesn't come
+/// back, and a look around turns more than it swings.
+struct HeadSwing: Sendable {
+    enum Way: Sendable { case positive, negative }
+
     /// Degrees the head must reach.
-    public static let threshold = 15.0
-    /// Out to the side and back again, in seconds.
-    public static let shortest = 0.15
-    public static let longest = 1.3
+    let threshold: Double
     /// The head has left level past `leaves` and is back inside `returns` (degrees).
-    static let leaves = 7.0
-    static let returns = 5.0
-    /// After a tilt, the swing past level on the way back isn't the start of another one.
+    let leaves: Double
+    let returns: Double
+    /// Out and back again, in seconds.
+    static let shortest = 0.15
+    static let longest = 1.3
+    /// After any movement that came back, the swing past level isn't the start of another.
     static let rest = 0.4
     /// How fast the sum forgets (seconds).
     static let leak = 4.0
 
-    /// Degrees from level: `side` positive to the right; `up` and `turn` about the other two axes.
-    private var side = 0.0, up = 0.0, turn = 0.0
+    /// Degrees from level, about this axis and the two others.
+    private var main = 0.0
+    private var others = (0.0, 0.0)
     private var last: TimeInterval?
     private var leftAt: TimeInterval?
-    private var peakSide = 0.0
+    private var peak = 0.0
     private var peakOther = 0.0
     private var restsUntil = -Double.infinity
 
-    public init() {}
+    init(threshold: Double, leaves: Double, returns: Double) {
+        self.threshold = threshold
+        self.leaves = leaves
+        self.returns = returns
+    }
 
-    /// One reading: degrees a second about the axis out of the face (`side`, positive as the head
-    /// tilts right), ear to ear (`up`) and up through the crown (`turn`). Returns the turn a tilt that just
-    /// ended asks for: right is next, left is back.
-    public mutating func read(side sideRate: Double, up upRate: Double, turn turnRate: Double,
-                              at time: TimeInterval) -> PageTurnDirection? {
+    /// One reading, degrees a second. Returns which way a swing that just ended went.
+    mutating func read(_ rate: Double, others otherRates: (Double, Double), at time: TimeInterval) -> Way? {
         guard let last, time > last, time - last < 0.5 else {
             // The first reading, or the first after a gap: what happened meanwhile is unknown.
             level()
@@ -48,20 +89,19 @@ public struct HeadTiltDetector: Sendable {
         let step = time - last
         self.last = time
         let kept = exp(-step / Self.leak)
-        side = side * kept + sideRate * step
-        up = up * kept + upRate * step
-        turn = turn * kept + turnRate * step
-        let other = (up * up + turn * turn).squareRoot()
+        main = main * kept + rate * step
+        others = (others.0 * kept + otherRates.0 * step, others.1 * kept + otherRates.1 * step)
+        let other = (others.0 * others.0 + others.1 * others.1).squareRoot()
 
         guard let leftAt else {
-            if abs(side) >= Self.leaves {
+            if abs(main) >= leaves {
                 self.leftAt = time
-                peakSide = side
+                peak = main
                 peakOther = other
             }
             return nil
         }
-        if abs(side) > abs(peakSide) { peakSide = side }
+        if abs(main) > abs(peak) { peak = main }
         peakOther = max(peakOther, other)
         let took = time - leftAt
         if took > Self.longest {
@@ -70,22 +110,20 @@ public struct HeadTiltDetector: Sendable {
             return nil
         }
         // Back to level, or straight through it to the other side.
-        guard abs(side) <= Self.returns || (side > 0) != (peakSide > 0) else { return nil }
-        let isTilt = abs(peakSide) >= Self.threshold && took >= Self.shortest && peakOther < abs(peakSide)
-            && leftAt >= restsUntil
-        let direction: PageTurnDirection = peakSide > 0 ? .next : .previous
-        level()
-        guard isTilt else { return nil }
+        guard abs(main) <= returns || (main > 0) != (peak > 0) else { return nil }
+        let isSwing = abs(peak) >= threshold && took >= Self.shortest && peakOther < abs(peak) && leftAt >= restsUntil
+        let way: Way = peak > 0 ? .positive : .negative
+        // Not level yet, only nearly: the sum stays, or the next swing would start those degrees short.
+        self.leftAt = nil
         restsUntil = time + Self.rest
-        return direction
+        return isSwing ? way : nil
     }
 
     private mutating func level() {
-        side = 0
-        up = 0
-        turn = 0
+        main = 0
+        others = (0, 0)
         leftAt = nil
-        peakSide = 0
+        peak = 0
         peakOther = 0
     }
 }
