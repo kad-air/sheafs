@@ -180,13 +180,9 @@ final class ReaderSettings {
     /// it takes the buttons away from the volume while a book is open.
     var volumeButtonsTurn: Bool { didSet { save() } }
     /// Hands-free page turning (`HandsFree`), all off by default: "next" and "back" said aloud
-    /// (the microphone is on while a book is open), and a movement of the head with AirPods in.
+    /// (the microphone is on while a book is open), and raising the chin with AirPods in.
     var voiceTurns: Bool { didSet { save() } }
-    var tiltTurns: Bool { didSet { save() } }
-    /// Which movement is the next page.
-    var headGesture: HeadGesture { didSet { save() } }
-    /// With `.sidewaysTilt`, a tilt to the left is the next page.
-    var tiltIsReversed: Bool { didSet { save() } }
+    var chinTurns: Bool { didSet { save() } }
     /// The page timer's pace. Whether it runs is the open book's, never saved.
     var autoTurnWordsPerMinute: Double { didSet { save() } }
     /// The reader's Ask button: questions answered by the on-device model from the text read so
@@ -235,10 +231,8 @@ final class ReaderSettings {
         /// The font as chosen, `ReaderFont.rawValue`; wins over `font`, which older builds read.
         var typeface: String?
         var voiceTurns: Bool?
+        /// `chinTurns`; the first builds with it read a sideways tilt.
         var tiltTurns: Bool?
-        var tiltIsReversed: Bool?
-        /// `HeadGesture.rawValue`; a String for the same reason as `orientation`.
-        var headGesture: String?
         var autoTurnWordsPerMinute: Double?
     }
 
@@ -265,9 +259,7 @@ final class ReaderSettings {
         volumeButtonsTurn = stored.volumeButtonsTurn ?? false
         askEnabled = stored.askEnabled ?? false
         voiceTurns = stored.voiceTurns ?? false
-        tiltTurns = stored.tiltTurns ?? false
-        tiltIsReversed = stored.tiltIsReversed ?? false
-        headGesture = stored.headGesture.flatMap(HeadGesture.init) ?? .chinRaise
+        chinTurns = stored.tiltTurns ?? false
         autoTurnWordsPerMinute = stored.autoTurnWordsPerMinute ?? PagePace.standard
         orientation = Self.orientation(stored.orientation)
         print("[theme] settings loaded: theme \(theme), Automatic = \(lightTheme) in Light, \(darkTheme) in Dark")
@@ -288,8 +280,7 @@ final class ReaderSettings {
                             screenAwakeMinutes: screenAwake.rawValue,
                             sideMargin: sideMargin, gutter: gutter, verticalMargin: verticalMargin,
                             orientation: orientation.rawValue, typeface: font.rawValue,
-                            voiceTurns: voiceTurns, tiltTurns: tiltTurns, tiltIsReversed: tiltIsReversed,
-                            headGesture: headGesture.rawValue, autoTurnWordsPerMinute: autoTurnWordsPerMinute)
+                            voiceTurns: voiceTurns, tiltTurns: chinTurns, autoTurnWordsPerMinute: autoTurnWordsPerMinute)
         if let data = try? JSONEncoder().encode(stored) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }

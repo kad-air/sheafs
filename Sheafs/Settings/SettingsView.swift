@@ -21,7 +21,7 @@ struct SettingsView: View {
                         HandsFreeView()
                     } label: {
                         row("Hands-Free", systemImage: "hand.raised.slash",
-                            value: settings.voiceTurns || settings.tiltTurns ? "On" : "Off")
+                            value: settings.voiceTurns || settings.chinTurns ? "On" : "Off")
                     }
                 } header: {
                     Text("Reading")

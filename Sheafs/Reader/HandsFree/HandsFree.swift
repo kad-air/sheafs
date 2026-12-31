@@ -2,7 +2,7 @@ import Observation
 import SheafsKit
 import SwiftUI
 
-/// The reader's hands-free page turning: by voice, by a movement of the head with AirPods in, and on a
+/// The reader's hands-free page turning: by voice, by raising the chin with AirPods in, and on a
 /// timer. Each has its own switch; all of them turn the page a tap on its edge would. Anything else
 /// that should turn pages without a hand plugs in here: start and stop it in `apply`, and send its
 /// turns to `turn`.
@@ -11,15 +11,13 @@ final class HandsFree {
     /// What should be running now: the switches, while the reader can turn pages.
     struct Wanted: Equatable {
         var voice = false
-        var tilt = false
-        var headGesture = HeadGesture.chinRaise
-        var tiltIsReversed = false
+        var chin = false
         var timer = false
         var wordsPerMinute = PagePace.standard
     }
 
     let voice = VoicePageTurner()
-    let tilt = HeadTiltPageTurner()
+    let chin = ChinRaisePageTurner()
     let timer = AutoPageTurner()
 
     /// The timer is for this reading only: a book opened next week shouldn't start turning by itself.
@@ -33,13 +31,13 @@ final class HandsFree {
     @ObservationIgnored private var wanted = Wanted()
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     @ObservationIgnored private var pageTask: Task<Void, Never>?
-    @ObservationIgnored private var tiltTask: Task<Void, Never>?
+    @ObservationIgnored private var chinTask: Task<Void, Never>?
     @ObservationIgnored private var hasExplainedVoice = false
-    @ObservationIgnored private var hasExplainedTilt = false
+    @ObservationIgnored private var hasExplainedChin = false
     @ObservationIgnored private var hasExplainedTimer = false
     @ObservationIgnored private var lastPresence = Date.now
 
-    /// The timer gives up after this long with no touch, word or tilt: somebody asleep shouldn't
+    /// The timer gives up after this long with no touch, word or raised chin: somebody asleep shouldn't
     /// wake at the end of the book with the screen still on.
     static let fallsAsleep: TimeInterval = 30 * 60
     /// With anything hands-free on, the screen stays on at least this long after a turn ("Keep
@@ -53,11 +51,9 @@ final class HandsFree {
         if new.voice != old.voice {
             if new.voice { voice.start { [weak self] in self?.turn($0) } } else { voice.stop() }
         }
-        if new.tilt != old.tilt || (new.tilt && new.headGesture != old.headGesture) {
-            tiltTask?.cancel()
-            tilt.stop()
-            if new.headGesture != old.headGesture { hasExplainedTilt = false }
-            if new.tilt { startTilt() }
+        if new.chin != old.chin {
+            chinTask?.cancel()
+            if new.chin { startChin() } else { chin.stop() }
         }
         if new.timer != old.timer || (new.timer && new.wordsPerMinute != old.wordsPerMinute) {
             pageTask?.cancel()
@@ -79,7 +75,7 @@ final class HandsFree {
         hint = nil
     }
 
-    /// The reader is there: a touch, a word, a tilt.
+    /// The reader is there: a touch, a word, a raised chin.
     func presence() { lastPresence = .now }
 
     /// The position moved, by whatever means. The pager may still be putting the page up.
@@ -139,14 +135,11 @@ final class HandsFree {
 
     // MARK: Hints
 
-    private func startTilt() {
-        tilt.start(wanted.headGesture) { [weak self] direction in
-            guard let self else { return }
-            turn(wanted.headGesture == .sidewaysTilt && wanted.tiltIsReversed ? direction.reversed : direction)
-        }
-        tiltTask = Task { [weak self] in
+    private func startChin() {
+        chin.start { [weak self] in self?.turn(.next) }
+        chinTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self, tilt.status == .waiting else { return }
+            guard !Task.isCancelled, let self, chin.status == .waiting else { return }
             say("No head movement from AirPods yet. Are they in and connected?")
         }
     }
@@ -163,17 +156,13 @@ final class HandsFree {
         }
     }
 
-    func tiltChanged(_ status: HeadTiltPageTurner.Status) {
+    func chinChanged(_ status: ChinRaisePageTurner.Status) {
         switch status {
         case .off, .waiting: break
         case .reading:
-            guard !hasExplainedTilt else { return }
-            hasExplainedTilt = true
-            guard wanted.headGesture == .sidewaysTilt else {
-                say("Raise your chin for next, tilt to a side for back.")
-                return
-            }
-            say(wanted.tiltIsReversed ? "Tilt your head left for next, right for back." : "Tilt your head right for next, left for back.")
+            guard !hasExplainedChin else { return }
+            hasExplainedChin = true
+            say("Raise your chin for the next page.")
         case .failed(let message): say(message)
         }
     }
@@ -228,7 +217,7 @@ struct HandsFreeReader: ViewModifier {
             .onChange(of: wanted, initial: true) { _, new in handsFree.apply(new, proxy: proxy) }
             .onChange(of: location) { handsFree.pageChanged() }
             .onChange(of: handsFree.voice.status) { _, new in handsFree.voiceChanged(new) }
-            .onChange(of: handsFree.tilt.status) { _, new in handsFree.tiltChanged(new) }
+            .onChange(of: handsFree.chin.status) { _, new in handsFree.chinChanged(new) }
             .onDisappear { handsFree.stop() }
     }
 

@@ -824,7 +824,7 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     Button Log, so a TestFlight run can be read without a Mac.
     `-SheafsVolumeProbe up,down,…` (arms the buttons whatever the setting says) moves the volume
     one step through the slider per entry, `-SheafsVolumeProbeGap` s apart, from 1.5 s after arming.
-  - `Reader/HandsFree/` — page turns with no hands: voice, AirPods head movement, a page timer. `HandsFree`
+  - `Reader/HandsFree/` — page turns with no hands: voice, a raised chin with AirPods in, a page timer. `HandsFree`
     owns the three; `ReaderView.handsFreeWanted` says which run now (the switches AND `bookIsInFront`,
     never with Ask or markup up), `HandsFreeReader` is the one modifier that hangs it on the reader,
     and every turn is `PagerProxy.turn`. One entry, Hands-Free, in the overflow menu (a sheet,
@@ -835,21 +835,21 @@ regions (see Duo behaviour below), so check layout changes on the phone.
       device only; it takes `contextualStrings`, `SpeechTranscriber` doesn't), closes an utterance after
       1 s of quiet (`finalize(through:)`), and starts over after an interruption or a route change.
       Words that aren't commands are never logged (DEBUG prints them). English only.
-    - `HeadTiltDetector` (`HeadGesture`: `.chinRaise`, the default: chin up and back is next, a tilt to
-      EITHER side is back; `.sidewaysTilt`: right next, left back, which hurt a reader's neck): sums the AirPods' rotation RATE with a slow leak, not the attitude (lying in
-      bed the attitude's angles flip about); a swing (`HeadSwing`) counts when it comes back within 1.3 s.
-      A chin raise needs 10°, a tilt 15°; a nod, which starts downwards, is neither. That y is the axis out
-      of the face with right positive, and x ear to ear with chin up positive, is from Core Motion's
-      convention, not measured ("Swap left and right" is there for y).
+    - `ChinRaiseDetector`: the chin a little up (10°) and straight back is the next page. No head movement
+      goes back (the owner's call), and a sideways tilt, the first version, hurt a reader's neck. It sums the
+      AirPods' rotation RATE with a slow leak, not the attitude (lying in bed the attitude's angles flip
+      about); a swing (`HeadSwing`) counts when it comes back within 1.3 s. A nod starts downwards and
+      doesn't count. That x is ear to ear with chin up positive is from Core Motion's convention, not
+      measured. The switch is still stored as `tiltTurns`.
     - `PagePace`: a page's time is its words at the reader's words a minute. `AutoPageTurner` keeps the
       FRACTION still to read while paused. The timer's switch is never saved, a centre tap (the bars)
-      pauses it, and it stops at the last page or after 30 minutes with no touch, word or tilt.
+      pauses it, and it stops at the last page or after 30 minutes with no touch, word or raised chin.
     🔴 `ReaderAudioSession` owns the audio session for the voice AND the volume buttons: neither sets
     the category or deactivates it alone, and a category change makes the buttons re-read the volume.
     With anything hands-free on, the screen stays on at least 10 minutes after a turn, whatever "Keep
     screen awake" says. `-SheafsVoiceFile <audio file>` is heard in place of the microphone (switch
     Voice on first), `-SheafsHandsFree timer|open` starts the timer or opens the sheet; `[voice]`,
-    `[tilt]`, `[auto-turn]` lines. The simulator has no dictation model (`[voice] broke off: … model not
+    `[chin]`, `[auto-turn]` lines. The simulator has no dictation model (`[voice] broke off: … model not
     installed`): `VoicePageTurner.swift` and `SpokenPageTurns.swift` compiled into a small macOS
     program, without the `AVAudioSession` parts, hear the file there.
   - `Reader/PageFlip/` — the default page turn (`ReaderSettings.pageTurn`, `.flip` or `.slide`): a

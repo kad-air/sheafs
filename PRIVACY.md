@@ -19,8 +19,8 @@ e-book. The text is read on your device; the picture is not saved or sent to any
 the photo you pick, not your photo library.
 
 **Hands-Free** is off until you turn it on. With Voice on, the microphone listens for "next" and
-"back" while a book is on screen; Apple's on-device model recognizes the words. With AirPods Head
-Movement on, Sheafs reads your AirPods' motion sensors. Neither the sound nor the movement is saved or sent
+"back" while a book is on screen; Apple's on-device model recognizes the words. With AirPods Chin
+Raise on, Sheafs reads your AirPods' motion sensors. Neither the sound nor the movement is saved or sent
 to anyone.
 
 ## What leaves your device, and only if you set it up

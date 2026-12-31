@@ -641,8 +641,7 @@ struct ReaderView: View {
     /// the quick appearance panel are up: a tap in the middle is its pause.
     private var handsFreeWanted: HandsFree.Wanted {
         let reads = bookIsInFront && !showAsk && !markingUp && remotePrompt == nil
-        return HandsFree.Wanted(voice: settings.voiceTurns && reads, tilt: settings.tiltTurns && reads,
-                                headGesture: settings.headGesture, tiltIsReversed: settings.tiltIsReversed,
+        return HandsFree.Wanted(voice: settings.voiceTurns && reads, chin: settings.chinTurns && reads,
                                 timer: handsFree.timerIsOn && reads && !chromeVisible && !showQuickAppearance,
                                 wordsPerMinute: settings.autoTurnWordsPerMinute)
     }
@@ -699,7 +698,7 @@ struct ReaderView: View {
     /// `HandsFree.awake` with anything hands-free on, when nobody touches the screen.
     private var awakeWindow: TimeInterval? {
         let chosen = awakeSeconds(settings.screenAwake)
-        guard settings.voiceTurns || settings.tiltTurns || handsFree.timerIsOn else { return chosen }
+        guard settings.voiceTurns || settings.chinTurns || handsFree.timerIsOn else { return chosen }
         return max(chosen ?? 0, HandsFree.awake)
     }
 
@@ -1266,7 +1265,7 @@ struct ReaderView: View {
             // For the App Store shot: the sheet with everything on. The sheet is up first, so nothing starts.
             openHandsFree()
             settings.voiceTurns = true
-            settings.tiltTurns = true
+            settings.chinTurns = true
             handsFree.timerIsOn = true
             print("[demo] hands-free: sheet up, all on")
 #endif

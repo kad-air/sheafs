@@ -4,7 +4,6 @@ import Foundation
 public enum PageTurnDirection: Sendable, Equatable {
     case next, previous
 
-    public var reversed: PageTurnDirection { self == .next ? .previous : .next }
 }
 
 /// Reads page-turn commands ("next", "page", "next page", "back"…) out of a live transcription.

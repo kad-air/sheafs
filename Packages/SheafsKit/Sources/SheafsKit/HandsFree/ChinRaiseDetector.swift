@@ -1,44 +1,23 @@
 import Foundation
 
-/// The movement of the head that turns to the next page.
-public enum HeadGesture: String, Sendable, CaseIterable {
-    /// The chin a little up and straight back down is next; a tilt to either side is back. Easier on
-    /// the neck than tilting for every page.
-    case chinRaise
-    /// Ear towards the shoulder and straight back: right is next, left is back.
-    case sidewaysTilt
-}
-
-/// Tells a deliberate movement of the head (`HeadGesture`) from the movements of somebody reading,
+/// Tells a raised chin, a little up and straight back down, from the movements of somebody reading,
 /// from headphones' rotation rate.
 ///
 /// It works from the RATE, summed up over the last few seconds, not from the attitude: lying in
 /// bed the head's pitch is near 90°, where the attitude's angles flip about. Summing with a slow
 /// leak also means there is no "upright" to calibrate: however the head rests is level.
-public struct HeadTiltDetector: Sendable {
-    private let gesture: HeadGesture
-    private var side = HeadSwing(threshold: 15, leaves: 7, returns: 5)
-    /// A chin goes up less than a head goes over, and this is for every page: the least that still
-    /// stands out from reading.
+public struct ChinRaiseDetector: Sendable {
+    /// This is for every page, so the least that still stands out from reading.
     private var chin = HeadSwing(threshold: 10, leaves: 5, returns: 3.5)
 
-    public init(gesture: HeadGesture) { self.gesture = gesture }
+    public init() {}
 
-    /// One reading: degrees a second about the axis out of the face (`side`, positive as the head
-    /// tilts right), ear to ear (`up`, positive as the chin rises) and up through the crown (`turn`).
-    /// Returns the turn a movement that just ended asks for.
-    public mutating func read(side sideRate: Double, up upRate: Double, turn turnRate: Double,
-                              at time: TimeInterval) -> PageTurnDirection? {
-        let sideways = side.read(sideRate, others: (upRate, turnRate), at: time)
-        switch gesture {
-        case .sidewaysTilt:
-            return sideways.map { $0 == .positive ? .next : .previous }
-        case .chinRaise:
-            // A nod starts with the chin going DOWN: it ends as a swing the other way, and its way up
-            // falls in the rest after it.
-            if chin.read(upRate, others: (sideRate, turnRate), at: time) == .positive { return .next }
-            return sideways == nil ? nil : .previous
-        }
+    /// One reading: degrees a second about the axis ear to ear (`up`, positive as the chin rises), out
+    /// of the face (`side`) and up through the crown (`turn`). Returns whether a raise just ended.
+    public mutating func read(up: Double, side: Double, turn: Double, at time: TimeInterval) -> Bool {
+        // A nod starts with the chin going DOWN: it ends as a swing the other way, and its way up
+        // falls in the rest after it.
+        chin.read(up, others: (side, turn), at: time) == .positive
     }
 }
 
