@@ -11,6 +11,10 @@ struct AppearanceView: View {
     var embedded = false
     /// Opens scrolled to the margins (`-SheafsAppearance full-margins`, for screenshots).
     var scrollsToMargins = false
+    /// Over the reader: rotates 90° clockwise from the reader's live orientation. Nil in Settings.
+    var onRotate: (() -> Void)? = nil
+    /// Over the reader: returns the fixed orientation matching the reader's live pose. Nil in Settings.
+    var onLockCurrent: (() -> ReaderOrientation)? = nil
 
     /// Over the reader: the spread it shows. In Settings (no reader up): the spread the reader
     /// would lay out in this window (the Duo's inner display, an iPad in landscape).
@@ -96,10 +100,27 @@ struct AppearanceView: View {
                 }
                 .id("margins")
                 Section {
-                    Picker("Orientation", selection: $settings.orientation) {
-                        ForEach(ReaderOrientation.allCases) { Text($0.title).tag($0) }
+                    Toggle("Follow Device", isOn: Binding(
+                        get: { settings.orientation == .device },
+                        set: { follow in
+                            settings.orientation = follow ? .device : (onLockCurrent?() ?? .portrait)
+                        }
+                    ))
+                    Button {
+                        if let onRotate {
+                            onRotate()
+                        } else {
+                            settings.orientation = settings.orientation.rotatedClockwise()
+                        }
+                    } label: {
+                        LabeledContent {
+                            Text(settings.orientation.shortTitle)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        } label: {
+                            Label("Rotate 90° Clockwise", systemImage: "rotate.right")
+                        }
                     }
-                    .pickerStyle(.segmented)
                 } header: {
                     Text("Orientation")
                 } footer: {

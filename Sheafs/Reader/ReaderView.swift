@@ -189,7 +189,7 @@ struct ReaderView: View {
                     showAppearance = true
                 }, onClose: {
                     withAnimation(.snappy) { showQuickAppearance = false }
-                }, startsOnMargins: appearanceOnMargins)
+                }, onRotate: rotateClockwise, startsOnMargins: appearanceOnMargins)
                 .environment(\.spreadFoldGap, spreadFoldGap)
                 .frame(maxWidth: quickPanelWidth ?? .infinity)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -256,7 +256,9 @@ struct ReaderView: View {
             }
         }
         .sheet(isPresented: $showAppearance) {
-            AppearanceView(scrollsToMargins: appearanceOnMargins)
+            AppearanceView(scrollsToMargins: appearanceOnMargins,
+                           onRotate: rotateClockwise,
+                           onLockCurrent: lockCurrentOrientation)
                 .environment(\.spreadFoldGap, spreadFoldGap)
                 .presentationDetents([.medium, .large])
         }
@@ -904,6 +906,20 @@ struct ReaderView: View {
         return book.minX
     }
 
+    /// Rotates the reader 90° clockwise from its current on-screen orientation and holds it there.
+    private func rotateClockwise() {
+        let fold = regions?.division != nil
+        let next = settings.orientation.rotatedClockwise(from: orientation, fold: fold)
+        OrientationLock.shared.note("rotate clockwise: \(settings.orientation.rawValue) → \(next.rawValue) "
+            + "(current=\(OrientationLock.name(orientation)), fold=\(fold))")
+        settings.orientation = next
+    }
+
+    /// The fixed orientation matching how the reader currently sits on screen (for locking in place).
+    private func lockCurrentOrientation() -> ReaderOrientation {
+        ReaderOrientation.from(interface: orientation, fold: regions?.division != nil) ?? .portrait
+    }
+
     /// The bars would cover the text being adjusted, so they make way for the panel.
     private func openQuickAppearance() {
         if showAsk { dismissAsk() }
@@ -1316,14 +1332,33 @@ struct ReaderView: View {
                 settings.theme = theme
             }
         }
-        // `-SheafsOrientationSwitch <device|portrait|landscape>`: the same 5 s later, as picking it in
-        // the appearance controls would (`scripts/check-orientation`: the reader turns at once).
-        if let raw = UserDefaults.standard.string(forKey: "SheafsOrientationSwitch"),
-           let choice = ReaderOrientation(rawValue: raw) {
+        // `-SheafsOrientationSwitch <device|portrait|landscape|landscapeRight|portraitUpsideDown|landscapeLeft>`:
+        // switches 5 s later, as the appearance controls would (`scripts/check-orientation`).
+        if let raw = UserDefaults.standard.string(forKey: "SheafsOrientationSwitch") {
+            let choice = raw == "landscape" ? .landscapeRight : ReaderOrientation(rawValue: raw)
+            if let choice {
+                Task {
+                    try? await Task.sleep(for: .seconds(5))
+                    print("[orientation] launch argument switches the orientation to \(choice.rawValue)")
+                    settings.orientation = choice
+                }
+            }
+        }
+        // `-SheafsRotate <n> [-SheafsRotateGap <s>]`: taps Rotate 90° Clockwise `n` times, starting
+        // 6 s after the book is ready (`scripts/check-orientation`).
+        let rotateSteps = UserDefaults.standard.integer(forKey: "SheafsRotate")
+        if rotateSteps > 0 {
+            let gap = UserDefaults.standard.double(forKey: "SheafsRotateGap")
+            let interval = gap > 0 ? gap : 6
             Task {
-                try? await Task.sleep(for: .seconds(5))
-                print("[orientation] launch argument switches the orientation to \(choice.rawValue)")
-                settings.orientation = choice
+                try? await Task.sleep(for: .seconds(6))
+                for step in 1 ... rotateSteps {
+                    print("[orientation] launch argument rotates clockwise (\(step)/\(rotateSteps))")
+                    rotateClockwise()
+                    if step < rotateSteps {
+                        try? await Task.sleep(for: .seconds(interval))
+                    }
+                }
             }
         }
         switch UserDefaults.standard.string(forKey: "SheafsAppearance") {

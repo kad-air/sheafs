@@ -244,11 +244,19 @@ enum AskPresentation: Equatable {
 /// pushed the text around. The hole is a 37 pt square 29⅓ pt in from the display's top and right
 /// edges in portrait (window coordinates (399.67, 29.33, 37 × 37) on the 466 × 678 pt window, as the
 /// device reports it); it turns with the interface. The cover display is the one without a fold.
-enum CoverCamera {
+nonisolated enum CoverCamera {
     static let window = CGSize(width: 466, height: 678)
     static let side: CGFloat = 37
     /// From each of the two nearest display edges: 88 px at 3x, as the device reports it.
     static let inset: CGFloat = 88.0 / 3
+
+    static func isCover(window size: CGSize, hasFold: Bool) -> Bool {
+        guard !hasFold else { return false }
+        func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 1 }
+        let portrait = near(size.width, window.width) && near(size.height, window.height)
+        let landscape = near(size.width, window.height) && near(size.height, window.width)
+        return portrait || landscape
+    }
 
     static func hole(window size: CGSize, hasFold: Bool, orientation: UIInterfaceOrientation) -> CGRect? {
         func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 1 }
