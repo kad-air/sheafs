@@ -7,15 +7,18 @@ import SwiftUI
 struct QuickAppearanceView: View {
     var onMore: () -> Void
     var onClose: () -> Void
+    var onRotate: () -> Void
     @Environment(ReaderSettings.self) private var settings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.spreadFoldGap) private var spreadFoldGap
     @State private var showFonts = false
     @State private var showsMargins: Bool
 
-    init(onMore: @escaping () -> Void, onClose: @escaping () -> Void, startsOnMargins: Bool = false) {
+    init(onMore: @escaping () -> Void, onClose: @escaping () -> Void, onRotate: @escaping () -> Void,
+         startsOnMargins: Bool = false) {
         self.onMore = onMore
         self.onClose = onClose
+        self.onRotate = onRotate
         _showsMargins = State(initialValue: startsOnMargins)
     }
 
@@ -57,6 +60,7 @@ struct QuickAppearanceView: View {
         .padding(.horizontal, 10)
         .padding(.bottom, 6)
         .animation(.snappy, value: settings.theme)
+        .animation(.snappy, value: settings.orientation)
         .animation(.snappy, value: showsMargins)
     }
 
@@ -94,32 +98,45 @@ struct QuickAppearanceView: View {
             Chip(title: "Indent", systemImage: "increase.indent", isOn: Binding(
                 get: { settings.paragraphStyle == .indented },
                 set: { settings.paragraphStyle = $0 ? .indented : .spaced }))
-            orientationMenu
+            orientationControls
         }
     }
 
-    /// The rotation lock: Follow Device, Portrait or Landscape (`ReaderOrientation`), filled with the
-    /// tint while the reader is held one way, like the toggles beside it.
-    private var orientationMenu: some View {
-        @Bindable var settings = settings
+    /// Tap-to-rotate clockwise (like Photos), holding the reader at each 90° step; while held, an
+    /// Auto button sits to its left to return to Follow Device while the rotate button stays pinned
+    /// at the trailing edge so repeated taps never chase it.
+    private var orientationControls: some View {
         let held = settings.orientation != .device
-        return Menu {
-            Picker("Orientation", selection: $settings.orientation) {
-                ForEach(ReaderOrientation.allCases) { choice in
-                    Label(choice.title, systemImage: choice.systemImage).tag(choice)
+        return HStack(spacing: 6) {
+            if held {
+                Button {
+                    settings.orientation = .device
+                } label: {
+                    Text("Auto")
+                        .font(.footnote.weight(.medium))
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .frame(height: 40)
+                        .foregroundStyle(.primary)
+                        .background(.fill.tertiary, in: Capsule())
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Follow Device Orientation")
+                .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
-        } label: {
-            Image(systemName: "lock.rotation")
-                .font(.footnote.weight(.medium))
-                .frame(width: 44, height: 40)
-                .foregroundStyle(held ? Color.white : .primary)
-                .background(held ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: Capsule())
-                .contentShape(Capsule())
+            Button(action: onRotate) {
+                Image(systemName: "rotate.right")
+                    .font(.footnote.weight(.medium))
+                    .frame(width: 44, height: 40)
+                    .foregroundStyle(held ? Color.white : .primary)
+                    .background(held ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Rotate 90° Clockwise")
+            .accessibilityValue(settings.orientation.title)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Orientation")
-        .accessibilityValue(settings.orientation.title)
     }
 
     /// Opens the margins page: Side margins, Top and bottom margins, and Gutter over a spread.

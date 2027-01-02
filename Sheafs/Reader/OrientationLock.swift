@@ -13,20 +13,21 @@ import os
 ///    programmatic changes to interface orientation") and RACES the mask on iPhone and the cover
 ///    ("None of the requested orientations are supported by the view controller", then the scene
 ///    turns anyway), so it isn't used; none of them ever asks a view controller's
-///    `prefersInterfaceOrientationLocked`.
+///    `prefersInterfaceOrientationLocked`. On a Face ID iPhone UIKit also refuses upside down, so
+///    for `portraitUpsideDown` the mask includes `.portrait` (never an empty intersection with the
+///    device's allowed orientations): the scene holds portrait and layer 2 turns the reader 180°.
 /// 2. The READER's own layout (`HeldOrientation`, `HeldOrientationView`). Wherever the scene stands
-///    outside the choice anyway, the reader lays itself out for the chosen orientation (pages, bars,
-///    panels: everything inside the full-screen cover) and turns that a quarter or half turn, so
-///    the text stands the chosen way on the hardware. The status bar, sheets, menus and keyboard are
-///    the system's and follow the device. In an iPad window that doesn't fill the screen (Split
-///    View, Stage Manager) the reader follows the device: the window isn't the screen.
+///    outside the chosen orientation anyway, the reader lays itself out for that exact orientation
+///    (pages, bars, panels: everything inside the full-screen cover) and turns it 90°, 180° or 270°
+///    clockwise, so the text stands the chosen way on the hardware. The status bar, sheets, menus
+///    and keyboard are the system's and follow the scene. In an iPad window that doesn't fill the
+///    screen (Split View, Stage Manager) the reader follows the device: the window isn't the screen.
 ///
-/// Portrait and Landscape are how the DEVICE is held, so on the iPhone Duo they depend on the
-/// display: UIKit's orientations there are each display's own, and the inner display stands
-/// interface-PORTRAIT (tall) when the device is held LANDSCAPE. Portrait is the cover upright and,
-/// unfolded, the open book (interface landscape, the spread); Landscape is the cover sideways and the
-/// inner display tall (one page, or the tabletop when partly folded). So one choice keeps the text
-/// the same way up on the hardware through a fold or an unfold.
+/// Each fixed orientation (`portrait`, `landscapeRight`, `portraitUpsideDown`, `landscapeLeft`) is
+/// a quarter turn clockwise on the HARDWARE, so on the iPhone Duo it depends on the display: UIKit's
+/// orientations there are each display's own, and the inner display stands interface-landscape-left
+/// (the open spread) when the device is held upright. So one choice keeps the text facing the same
+/// physical direction through a fold or an unfold.
 @MainActor @Observable
 final class OrientationLock {
     static let shared = OrientationLock()
@@ -36,66 +37,44 @@ final class OrientationLock {
     /// layout, so on iPhone, which turns the scene, the pages never turn twice.
     private(set) var turnPending = false
     /// The kinds of display (with a fold, without) whose scene turned outside the mask, or didn't turn
-    /// into it 0.8 s after asking, while held: there the reader turns its own layout at once.
+    /// into it after asking, while held: there the reader turns its own layout at once. Kept across
+    /// taps so repeated clockwise rotations never wait again.
     private(set) var declined: Set<Bool> = []
     @ObservationIgnored private weak var scene: UIWindowScene?
     @ObservationIgnored private var request = 0
     @ObservationIgnored private let log = Logger(subsystem: "io.sheafs.reader", category: "orientation")
 
-    /// The supported orientations for a choice on a display with a fold or without. Follow Device
-    /// is everything the app declares (UIKit leaves out what the device can't do, like upside down
-    /// on a Face ID iPhone). Upside down counts as Portrait, so an iPad turned over still reads.
+    /// The exact interface orientation a choice stands in on a display with a fold or without, nil
+    /// for Follow Device. On a fold display upright (0°) is interface landscape-left (the open
+    /// spread) and each clockwise quarter turn advances `HeldOrientation.quarter` by +1 (mod 4).
+    nonisolated static func interface(for choice: ReaderOrientation, fold: Bool) -> UIInterfaceOrientation? {
+        guard let q = choice.quarterTurns else { return nil }
+        return HeldOrientation.interface(quarter: fold ? q - 1 : q)
+    }
+
+    /// The supported orientations mask UIKit gets for a choice on a display with a fold or without.
+    /// Follow Device is `.all`. A single fixed orientation asks for that orientation alone — except
+    /// `.portraitUpsideDown` on a non-fold display, which includes `.portrait` so a Face ID iPhone
+    /// (where UIKit refuses upside down) holds `.portrait` cleanly and lets `HeldOrientation` turn
+    /// the reader 180° instead of crashing or leaving the status bar sideways.
     nonisolated static func mask(for choice: ReaderOrientation, fold: Bool) -> UIInterfaceOrientationMask {
-        let tall: UIInterfaceOrientationMask = [.portrait, .portraitUpsideDown]
-        switch choice {
-        case .device: return .all
-        case .portrait: return fold ? .landscape : tall
-        case .landscape: return fold ? tall : .landscape
-        }
+        guard let wanted = interface(for: choice, fold: fold) else { return .all }
+        if !fold, wanted == .portraitUpsideDown { return [.portrait, .portraitUpsideDown] }
+        return UIInterfaceOrientationMask(wanted)
     }
 
-    /// The choice lets the scene stand `orientation` on this display.
+    /// The choice lets the scene stand `orientation` on this display without the reader turning its
+    /// own layout.
     nonisolated static func allows(_ choice: ReaderOrientation, fold: Bool, _ orientation: UIInterfaceOrientation) -> Bool {
-        mask(for: choice, fold: fold).contains(UIInterfaceOrientationMask(orientation))
+        guard let wanted = interface(for: choice, fold: fold) else { return true }
+        return orientation == wanted
     }
 
-    /// The interface orientation the choice stands in when nothing says which side: Portrait upright
-    /// (on a fold display the spread as it stands with the device upright, landscape-left); Landscape
-    /// with the device's top to the left (interface landscape-right; on the Duo's cover display that
-    /// is hinge down; on its inner display the same hold is interface portrait).
-    nonisolated static func upright(for choice: ReaderOrientation, fold: Bool) -> UIInterfaceOrientation {
-        switch (choice, fold) {
-        case (.portrait, true): .landscapeLeft
-        case (.landscape, false): .landscapeRight
-        default: .portrait
-        }
-    }
-
-    /// The interface orientation that stands the right way up for a device orientation on this
-    /// display (nil flat or unknown). On a fold display it is a quarter turn on: device portrait is
-    /// the spread, interface landscape-left (both read off the Duo simulator).
-    nonisolated static func interface(for device: UIDeviceOrientation, fold: Bool) -> UIInterfaceOrientation? {
-        switch (device, fold) {
-        case (.portrait, false): .portrait
-        case (.portraitUpsideDown, false): .portraitUpsideDown
-        // A device turned with its top to the LEFT shows the interface landscape-RIGHT.
-        case (.landscapeLeft, false): .landscapeRight
-        case (.landscapeRight, false): .landscapeLeft
-        case (.portrait, true): .landscapeLeft
-        case (.landscapeLeft, true): .portrait
-        case (.portraitUpsideDown, true): .landscapeRight
-        case (.landscapeRight, true): .portraitUpsideDown
-        default: nil
-        }
-    }
-
-    /// The orientation to ask the scene for, nil to stay: none while the interface is one the choice
-    /// allows, else the one the device is turned to if the choice allows it, else `upright`.
-    nonisolated static func target(for choice: ReaderOrientation, fold: Bool, interface: UIInterfaceOrientation,
-                                   device: UIDeviceOrientation) -> UIInterfaceOrientation? {
-        if choice == .device || (interface != .unknown && allows(choice, fold: fold, interface)) { return nil }
-        if let turned = Self.interface(for: device, fold: fold), allows(choice, fold: fold, turned) { return turned }
-        return upright(for: choice, fold: fold)
+    /// The orientation the reader wants if the scene doesn't already stand in it, nil to stay.
+    nonisolated static func target(for choice: ReaderOrientation, fold: Bool,
+                                   interface: UIInterfaceOrientation) -> UIInterfaceOrientation? {
+        guard let wanted = Self.interface(for: choice, fold: fold), interface != wanted else { return nil }
+        return wanted
     }
 
     /// The mask UIKit gets for `scene` now (`SceneDelegate`).
@@ -106,15 +85,7 @@ final class OrientationLock {
     /// Holds `scene` in `choice`; Follow Device lets it go. `reason` goes into the `[orientation]` line.
     func hold(_ choice: ReaderOrientation, in scene: UIWindowScene, reason: String) {
         self.scene = scene
-        let wasHolding = held != .device
         held = choice
-        declined = []
-        if choice == .device {
-            if wasHolding { UIDevice.current.endGeneratingDeviceOrientationNotifications() }
-        } else if !wasHolding {
-            // The device's own pose, to pick the side to turn to; UIKit reads it only while asked to.
-            UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-        }
         enforce(in: scene, reason: reason, always: true)
     }
 
@@ -125,22 +96,26 @@ final class OrientationLock {
     }
 
     /// Asks UIKit to re-read the mask, which turns the scene into it where the system honours it.
-    /// After the scene moved (`always` false) it does nothing unless the scene landed outside it.
+    /// After the scene moved (`always` false) it does nothing unless the scene landed outside the mask.
     func enforce(in scene: UIWindowScene, reason: String, always: Bool) {
         let fold = Self.hasFold(scene)
         let mask = Self.mask(for: held, fold: fold)
         let geometry = scene.effectiveGeometry
-        let device = UIDevice.current.orientation
-        let target = Self.target(for: held, fold: fold, interface: geometry.interfaceOrientation, device: device)
-        guard always || target != nil else { return }
+        let current = geometry.interfaceOrientation
+        let target = Self.target(for: held, fold: fold, interface: current)
+        let sceneAlreadyInMask = current != .unknown && mask.contains(UIInterfaceOrientationMask(current))
+        guard always || (target != nil && !sceneAlreadyInMask) else { return }
         note("hold \(held.rawValue) (\(reason)): fold=\(fold) mask=\(Self.name(mask)) turn to=\(target.map(Self.name) ?? "stay") "
-             + "scene is \(Self.name(geometry.interfaceOrientation)) \(geometry.coordinateSpace.bounds.size) "
-             + "device=\(Self.name(device)) declined=\(declined.contains(fold))")
+             + "scene is \(Self.name(current)) \(geometry.coordinateSpace.bounds.size) "
+             + "declined=\(declined.contains(fold))")
         for controller in Self.controllers(in: scene) {
             controller.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
         request += 1
-        guard let target, !declined.contains(fold) else {
+        // If the scene is already in `mask` (e.g. `.portrait` for `portraitUpsideDown` on a Face ID
+        // iPhone), UIKit won't move it, so the reader turns at once without waiting or marking the
+        // display declined.
+        guard let target, !sceneAlreadyInMask, !declined.contains(fold) else {
             turnPending = false
             return
         }
@@ -148,11 +123,11 @@ final class OrientationLock {
         // otherwise the reader stops waiting and turns its own layout.
         turnPending = true
         let id = request
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard id == self.request, self.turnPending else { return }
             self.turnPending = false
             self.declined.insert(fold)
-            self.note("the scene didn't turn to \(Self.name(target)) in 0.8 s → the reader turns its own layout (fold=\(fold))")
+            self.note("the scene didn't turn to \(Self.name(target)) in 0.5 s → the reader turns its own layout (fold=\(fold))")
         }
     }
 
@@ -162,7 +137,8 @@ final class OrientationLock {
         guard held != .device else { return }
         let fold = Self.hasFold(scene)
         let interface = scene.effectiveGeometry.interfaceOrientation
-        if interface != .unknown, !Self.allows(held, fold: fold, interface), !declined.contains(fold) {
+        let mask = Self.mask(for: held, fold: fold)
+        if interface != .unknown, !mask.contains(UIInterfaceOrientationMask(interface)), !declined.contains(fold) {
             note("the scene turned to \(Self.name(interface)) outside the mask → the reader turns its own layout (fold=\(fold))")
             declined.insert(fold)
         }
@@ -255,32 +231,31 @@ nonisolated struct HeldOrientation: Equatable {
     var divisionIsActive = false
     /// The safe areas the reader lays its pages out with when turned: the window's BOTTOM inset (the
     /// home indicator's) on whichever edge it lands, and the same at the reader's own bottom, so a
-    /// page looks as it does held that way (folio above where the indicator would be). 🔴 Not the
-    /// window's insets: inside the turned frame UIKit sums them as if nothing were turned (the Duo's
-    /// inner display, turned 270°: bottom 34, where the indicator is on the reader's left) and
-    /// SwiftUI's `safeAreaPadding` doesn't reach under the navigation stack; and turning the others
-    /// brought in the system's bar strip (84 pt trailing on the inner display in landscape, 82 top in
-    /// portrait), which the reader never sees with its bars hidden: a turned page started 84 pt low.
+    /// page looks as it does held that way (folio above where the indicator would be); on a non-Duo
+    /// display (e.g. a Face ID iPhone turned 180°), the window's TOP inset (the Dynamic Island /
+    /// notch) turns with it so the upside-down bottom clears it. 🔴 Not all of the window's insets
+    /// on Duo displays: inside the turned frame UIKit sums them as if nothing were turned, and
+    /// turning the others brought in the system's bar strip (84 pt trailing on the inner display in
+    /// landscape, 82 top in portrait), which the reader never sees with its bars hidden.
     var safeArea = EdgeInsets()
 
     /// What the reader does for `choice` with the scene standing `interface` on a display with a
-    /// fold or without. `last`: the orientation it last stood in that the choice allows, so the pages
-    /// keep to the side they were on; `canTurn`: the reader may turn its own layout (not while the
-    /// system is still turning the scene, nor in a window that doesn't fill the screen).
-    static func resolve(choice: ReaderOrientation, interface: UIInterfaceOrientation, last: UIInterfaceOrientation?,
+    /// fold or without. `canTurn`: the reader may turn its own layout (not while the system is still
+    /// turning the scene, nor in a window that doesn't fill the screen).
+    static func resolve(choice: ReaderOrientation, interface: UIInterfaceOrientation,
                         window: CGSize, safeArea: EdgeInsets = EdgeInsets(), division: CGRect?, divisionIsActive: Bool,
                         canTurn: Bool) -> HeldOrientation {
         let fold = division != nil
         var held = HeldOrientation(turns: 0, interface: interface, window: window, division: division,
                                    divisionIsActive: divisionIsActive, safeArea: safeArea)
-        guard canTurn, choice != .device, interface != .unknown,
-              !OrientationLock.allows(choice, fold: fold, interface) else { return held }
-        let target = last.flatMap { OrientationLock.allows(choice, fold: fold, $0) ? $0 : nil }
-            ?? OrientationLock.upright(for: choice, fold: fold)
+        guard canTurn, let target = OrientationLock.interface(for: choice, fold: fold),
+              interface != .unknown, interface != target else { return held }
         held.turns = ((quarter(target) - quarter(interface)) % 4 + 4) % 4
         held.interface = target
         held.division = division.map(held.rect(fromWindow:))
-        held.safeArea = held.insets(fromWindow: EdgeInsets(top: 0, leading: 0, bottom: safeArea.bottom, trailing: 0))
+        let includeTop = !fold && !CoverCamera.isCover(window: window, hasFold: false)
+        held.safeArea = held.insets(fromWindow: EdgeInsets(top: includeTop ? safeArea.top : 0, leading: 0,
+                                                           bottom: safeArea.bottom, trailing: 0))
         held.safeArea.bottom = max(held.safeArea.bottom, safeArea.bottom)
         return held
     }
@@ -292,6 +267,16 @@ nonisolated struct HeldOrientation: Equatable {
         case .portraitUpsideDown: 2
         case .landscapeLeft: 3
         default: 0
+        }
+    }
+
+    /// Inverse of `quarter(_:)`: the interface orientation at `quarter` clockwise turns (mod 4).
+    static func interface(quarter: Int) -> UIInterfaceOrientation {
+        switch ((quarter % 4) + 4) % 4 {
+        case 1: .landscapeRight
+        case 2: .portraitUpsideDown
+        case 3: .landscapeLeft
+        default: .portrait
         }
     }
 
@@ -337,13 +322,12 @@ struct HeldOrientationView<Content: View>: View {
     @Environment(ReaderSettings.self) private var settings
     @ViewBuilder var content: Content
     @State private var pose = ScenePose()
-    @State private var last: UIInterfaceOrientation?
 
     var body: some View {
         let lock = OrientationLock.shared
         let choice = settings.orientation
         let systemTurning = lock.turnPending && !lock.declined.contains(pose.division != nil)
-        let held = HeldOrientation.resolve(choice: choice, interface: pose.interface, last: last, window: pose.window,
+        let held = HeldOrientation.resolve(choice: choice, interface: pose.interface, window: pose.window,
                                            safeArea: pose.safeArea, division: pose.division, divisionIsActive: pose.divisionIsActive,
                                            canTurn: pose.fillsScreen && !systemTurning)
         content
@@ -359,22 +343,12 @@ struct HeldOrientationView<Content: View>: View {
                     .ignoresSafeArea()
             }
             .background { OrientationHold(choice: choice) }
-            .onChange(of: LastKey(choice: choice, fold: pose.division != nil, interface: pose.interface), initial: true) { old, new in
-                if old.choice != new.choice || old.fold != new.fold { last = nil }
-                if new.choice != .device, OrientationLock.allows(new.choice, fold: new.fold, new.interface) { last = new.interface }
-            }
             .onChange(of: held) { _, new in
                 OrientationLock.shared.note("reader laid out as \(OrientationLock.name(new.interface)) turned \(new.turns * 90)° "
                     + "size=\(new.size) in a \(OrientationLock.name(pose.interface)) scene \(pose.window) safe=\(pose.safeArea) "
                     + "division=\(String(describing: new.division)) active=\(new.divisionIsActive) fills=\(pose.fillsScreen) "
                     + "choice=\(choice.rawValue) pending=\(lock.turnPending) declined=\(lock.declined.map { $0 ? "fold" : "no fold" }.sorted())")
             }
-    }
-
-    private struct LastKey: Equatable {
-        var choice: ReaderOrientation
-        var fold: Bool
-        var interface: UIInterfaceOrientation
     }
 }
 

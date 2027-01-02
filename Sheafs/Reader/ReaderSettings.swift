@@ -115,38 +115,95 @@ enum PageTurnStyle: String, CaseIterable, Codable, Identifiable {
     var title: String { self == .flip ? "Flip" : "Slide" }
 }
 
-/// Which way the reader stands (`OrientationLock`): with the device, as it always did, or held in
-/// portrait or in landscape however the device is turned, only while a book is open. Portrait and
-/// Landscape are the device's (how it is held), not the screen's shape: on the iPhone Duo's inner
-/// display Portrait is the open book, two pages side by side, and Landscape the display turned
-/// tall, one page or the tabletop.
+/// Which way the reader stands (`OrientationLock`): with the device, as it always did, or held at
+/// any of the four quarter turns (0°, 90°, 180°, 270° clockwise from the device held upright), only
+/// while a book is open. Each fixed choice names how the content sits on the HARDWARE, not the
+/// screen's shape: on the iPhone Duo's inner display 0° is the open book (two pages side by side,
+/// interface landscape-left) and 90° clockwise is one tall page (interface portrait), so folding or
+/// unfolding keeps the text facing the same way in the hand.
 enum ReaderOrientation: String, CaseIterable, Codable, Identifiable {
-    case device, portrait, landscape
+    case device
+    /// 0°: upright on the hardware (cover display portrait; Duo inner display open spread).
+    case portrait
+    /// 90° clockwise from upright (cover display landscape-right; Duo inner display tall page).
+    case landscapeRight
+    /// 180° from upright (cover display upside down; Duo inner display upside-down spread).
+    case portraitUpsideDown
+    /// 270° clockwise from upright (cover display landscape-left; Duo inner display tall page upside down).
+    case landscapeLeft
+
     var id: Self { self }
-    var title: String {
+
+    /// The four fixed orientations, in clockwise order (each 90° clockwise from the last).
+    nonisolated static let fixed: [ReaderOrientation] = [.portrait, .landscapeRight, .portraitUpsideDown, .landscapeLeft]
+
+    /// Clockwise quarter turns from upright (0…3), nil for Follow Device.
+    nonisolated var quarterTurns: Int? {
         switch self {
-        case .device: "Follow Device"
-        case .portrait: "Portrait"
-        case .landscape: "Landscape"
+        case .device: nil
+        case .portrait: 0
+        case .landscapeRight: 1
+        case .portraitUpsideDown: 2
+        case .landscapeLeft: 3
         }
     }
 
-    var systemImage: String {
+    /// The fixed orientation at `quarter` clockwise quarter turns from upright (mod 4).
+    nonisolated static func fixed(quarter: Int) -> ReaderOrientation {
+        fixed[((quarter % 4) + 4) % 4]
+    }
+
+    /// The fixed orientation corresponding to `interface` on a display with or without a fold
+    /// (nil when `interface` is `.unknown`).
+    nonisolated static func from(interface: UIInterfaceOrientation, fold: Bool) -> ReaderOrientation? {
+        guard interface != .unknown else { return nil }
+        // On a fold display upright (0°) is interface landscape-left (quarter 3), so every fixed
+        // orientation sits one quarter turn on from the display's own portrait.
+        let q = HeldOrientation.quarter(interface)
+        return fixed(quarter: fold ? q + 1 : q)
+    }
+
+    /// Advances 90° clockwise from this choice, or (while following the device) 90° clockwise from
+    /// the orientation currently on screen (`currentInterface`, falling back to upright if unknown).
+    nonisolated func rotatedClockwise(from currentInterface: UIInterfaceOrientation = .unknown, fold: Bool = false) -> ReaderOrientation {
+        let base = quarterTurns ?? Self.from(interface: currentInterface, fold: fold)?.quarterTurns ?? 0
+        return Self.fixed(quarter: base + 1)
+    }
+
+    var title: String {
         switch self {
-        case .device: "rectangle.portrait.rotate"
-        case .portrait: "rectangle.portrait"
-        case .landscape: "rectangle"
+        case .device: "Follow Device"
+        case .portrait: "Upright"
+        case .landscapeRight: "90° Clockwise"
+        case .portraitUpsideDown: "Upside Down"
+        case .landscapeLeft: "270° Clockwise"
+        }
+    }
+
+    /// Short label for compact controls and badges.
+    var shortTitle: String {
+        switch self {
+        case .device: "Auto"
+        case .portrait: "0°"
+        case .landscapeRight: "90°"
+        case .portraitUpsideDown: "180°"
+        case .landscapeLeft: "270°"
         }
     }
 
     /// The appearance sheet's footer for this choice.
     var footnote: String {
         switch self {
-        case .device: "While a book is open, the pages turn with the device."
-        case .portrait: "While a book is open, the pages stay as they are with the device upright, however it is turned "
-            + "(on iPhone Duo's inner display: the open book). On iPad and iPhone Duo menus and sheets still turn."
-        case .landscape: "While a book is open, the pages stay as they are with the device on its side, however it is "
-            + "turned (on iPhone Duo's inner display: one tall page). On iPad and iPhone Duo menus and sheets still turn."
+        case .device:
+            "While a book is open, the pages turn with the device. Tap Rotate to turn the pages 90° clockwise and hold them there."
+        case .portrait:
+            "While a book is open, the pages stay upright, however the device is turned (on iPhone Duo's inner display: the open book). On iPad and iPhone Duo menus and sheets still turn."
+        case .landscapeRight:
+            "While a book is open, the pages stay turned 90° clockwise, however the device is turned (on iPhone Duo's inner display: one tall page). On iPad and iPhone Duo menus and sheets still turn."
+        case .portraitUpsideDown:
+            "While a book is open, the pages stay upside down, however the device is turned. Menus, sheets and the status bar still follow the device where iOS doesn't support upside down."
+        case .landscapeLeft:
+            "While a book is open, the pages stay turned 270° clockwise, however the device is turned (on iPhone Duo's inner display: one tall page). On iPad and iPhone Duo menus and sheets still turn."
         }
     }
 }
@@ -293,10 +350,11 @@ final class ReaderSettings {
         return keepScreenAwake ? .standard : .off
     }
 
-    /// The stored orientation; missing (settings from before the setting) or unknown (a later
-    /// build's) follows the device, as the reader always did.
+    /// The stored orientation; `"landscape"` from an earlier build maps to 90° clockwise
+    /// (`landscapeRight`, its old upright side). Missing or unknown values follow the device.
     static func orientation(_ stored: String?) -> ReaderOrientation {
-        stored.flatMap(ReaderOrientation.init(rawValue:)) ?? .device
+        if stored == "landscape" { return .landscapeRight }
+        return stored.flatMap(ReaderOrientation.init(rawValue:)) ?? .device
     }
 
     /// The stored font. One this build doesn't have (Times New Roman, dropped in 0.4, or a later

@@ -1,29 +1,36 @@
 #!/usr/bin/env bash
-# End-to-end check of the reader's Orientation setting (Follow Device / Portrait / Landscape),
-# on the iPhone Duo simulator, then an iPhone simulator: ONE simulator at a time (the Duo is shut
-# down before the iPhone boots, whoever booted it; the iPhone after, if this script booted it). Each
-# turn waits for its own console line (re-sent twice if none comes in 20 s: the simulator lost some
-# under load). Read off the console lines and the screenshots' pixels (whether the text's lines
-# run ACROSS the image or DOWN it, from the ink's row and column bands):
+# End-to-end check of the reader's Orientation setting (Follow Device + tap-to-rotate 90° clockwise
+# through all four orientations: 0°, 90°, 180°, 270°), on the iPhone Duo simulator, then an iPhone
+# simulator: ONE simulator at a time (the Duo is shut down before the iPhone boots, whoever booted
+# it; the iPhone after, if this script booted it). Each turn waits for its own console line (re-sent
+# twice if none comes in 20 s: the simulator lost some under load). Read off the console lines and
+# the screenshots' pixels (whether the text's lines run ACROSS the image or DOWN it, AND pixel-ink
+# correlation between opposite 180° flips so 0° vs 180° and 90° vs 270° are verified as distinct):
 # iPhone Duo (turned with `hinge orient`, folded with `hinge`); the inner display ignores the
 # scene's mask, so there the READER turns its own layout:
 #   1. control, Follow Device: the spread upright; the device turned sideways, the reader IS one
 #      tall page, text across (the turn reaches the app, so the held runs below can fail);
-#   2. Portrait held, inner display, the device turned sideways both ways: the scene stands
+#   2. Upright (0°) held, inner display, the device turned sideways both ways: the scene stands
 #      portrait (screenshot 2007×2853) and the reader is the spread, turned: `[layout]` 951×669
 #      with the fold the SYSTEM reported for the upright spread in run 1, the same pages and
 #      `[folio]` pages as upright, text DOWN the image;
-#   3. Landscape held, inner display upright: the reader is one tall page, turned: `[layout]`
-#      669×951 with the fold the system reported sideways in run 1, text down the image;
-#   4. Landscape held, cover display, device upright: the SCENE turns (the cover honours the
-#      mask): screenshot 2034×1398, text across, the reader never turns itself;
-#   5. live: Follow Device on the spread, `-SheafsOrientationSwitch landscape` 5 s in: the reader
-#      turns while open (text down the image, one tall page) at the same place;
+#   3. 90° CW (`landscapeRight`) held, inner display upright: the reader is one tall page, turned:
+#      `[layout]` 669×951 with the fold the system reported sideways in run 1, text down the image;
+#   4. 90° CW held, cover display, device upright: the SCENE turns (the cover honours the mask):
+#      screenshot 2034×1398, text across, the reader never turns itself;
+#   5. live clockwise cycle (`-SheafsRotate 4`, 4 taps from Follow Device on the upright spread):
+#      tap 1 → 90° (tall, text down), tap 2 → 180° (spread, text across, 180° pixel flip of 0°),
+#      tap 3 → 270° (tall, text down, 180° pixel flip of 90°), tap 4 → 0° (spread, text across,
+#      matches upright);
 # iPhone (SIM_PHONE; turned with `devicectl device orientation set`); the scene holds:
 #   6. control, Follow Device: turned to landscape the screenshot is landscape;
-#   7. Portrait held, the device turned both ways: the screenshot stays portrait, text across,
+#   7. Upright (0°) held, the device turned both ways: the screenshot stays portrait, text across,
 #      the `[layout]` never changes size and the reader never turns itself;
-#   8. Landscape held with the device upright: the SCENE turns to landscape, text across.
+#   8. 90° CW (`landscapeRight`) and 270° CW (`landscapeLeft`) held with device upright: the SCENE
+#      turns to landscape-right and landscape-left respectively, text across, `turns == 0`;
+#   9. 180° (`portraitUpsideDown`) held on Face ID iPhone: the scene holds portrait, the reader
+#      turns 180° (`turns == 180`), text across and 180°-flipped in pixels vs upright, stays held
+#      when the device turns sideways.
 # Pride and Prejudice halfway, Paper, New York 19 pt.
 #   SIM="iPhone Duo" (default), SIM_PHONE="iPhone 17" (default; empty skips the iPhone),
 #   DERIVED_DATA=/tmp/sheafs-derived (builds there, incrementally), NO_BUILD=1 (installs the last
@@ -186,21 +193,28 @@ if [[ -n $SIM ]]; then
   after duo-portrait "turned lr" 'reader laid out as .* turned 90°' "$HINGE" -d "$UDID" orient lr
   mark lr duo-portrait; shot duo-portrait-lr primary-1
   finish; "$HINGE" -d "$UDID" orient portrait >/dev/null; sleep 2
-  echo "-- 3. Landscape held, inner display upright"
-  open_book duo-landscape landscape; ensure_scene duo-landscape landscapeLeft duo_upright
-  grep -aqE 'turned (90|270)°' "$OUT/duo-landscape.log" || after duo-landscape "the reader turning" 'turned (90|270)°' true
+  echo "-- 3. 90° CW held, inner display upright"
+  open_book duo-landscape landscapeRight; ensure_scene duo-landscape landscapeLeft duo_upright
+  grep -aqE 'turned 90°' "$OUT/duo-landscape.log" || after duo-landscape "the reader turning" 'turned 90°' true
   mark upright duo-landscape; shot duo-landscape-upright primary-1
   finish
-  echo "-- 4. Landscape held, cover display upright"
+  echo "-- 4. 90° CW held, cover display upright"
   "$HINGE" -d "$UDID" 0 >/dev/null; sleep 2
-  open_book duo-cover landscape
-  grep -aq 'scene now landscape' "$OUT/duo-cover.log" || after duo-cover "the cover turning" 'scene now landscape' true
+  open_book duo-cover landscapeRight
+  grep -aq 'scene now landscapeRight' "$OUT/duo-cover.log" || after duo-cover "the cover turning" 'scene now landscapeRight' true
   mark upright duo-cover; shot duo-cover-upright primary
   finish; "$HINGE" -d "$UDID" 180 >/dev/null; sleep 2
-  echo "-- 5. Follow Device → Landscape while open"
-  open_book duo-live device -SheafsOrientationSwitch landscape; ensure_scene duo-live landscapeLeft duo_upright; mark before duo-live; shot duo-live-before primary-1
-  after duo-live "the switch" 'turned (90|270)°' true
-  mark after duo-live; shot duo-live-after primary-1
+  echo "-- 5. Tap Rotate 4× clockwise while open (0° → 90° → 180° → 270° → 0°)"
+  open_book duo-live device -SheafsRotate 4 -SheafsRotateGap 6; ensure_scene duo-live landscapeLeft duo_upright
+  mark before duo-live; shot duo-live-before primary-1
+  after duo-live "step 1 (90°)" 'reader laid out as portrait turned 90°' true
+  mark r90 duo-live; shot duo-live-90 primary-1
+  after duo-live "step 2 (180°)" 'reader laid out as landscapeRight turned 180°' true
+  mark r180 duo-live; shot duo-live-180 primary-1
+  after duo-live "step 3 (270°)" 'reader laid out as upsideDown turned 270°' true
+  mark r270 duo-live; shot duo-live-270 primary-1
+  after duo-live "step 4 (0°)" 'reader laid out as landscapeLeft turned 0°.*choice=portrait' true
+  mark r0 duo-live; shot duo-live-0 primary-1
   finish; "$HINGE" -d "$UDID" orient portrait >/dev/null
   release_sim ${SIM_PHONE:+next}
 fi
@@ -230,11 +244,21 @@ if [[ -n $SIM_PHONE ]]; then
   turn ll; posed landscapeLeft; mark ll phone-portrait; shot phone-portrait-ll
   turn lr; posed landscapeRight; mark lr phone-portrait; shot phone-portrait-lr
   finish; turn portrait; sleep 2
-  echo "-- 8. Landscape held, device upright"
-  open_book phone-landscape landscape
-  grep -aq 'scene now landscape' "$OUT/phone-landscape.log" || after phone-landscape "the scene turning" 'scene now landscape' true
+  echo "-- 8. 90° CW and 270° CW held, device upright"
+  open_book phone-landscape landscapeRight
+  grep -aq 'scene now landscapeRight' "$OUT/phone-landscape.log" || after phone-landscape "the scene turning right" 'scene now landscapeRight' true
   mark upright phone-landscape; shot phone-landscape-upright
-  finish
+  finish; turn portrait; sleep 2
+  open_book phone-landscape-left landscapeLeft
+  grep -aq 'scene now landscapeLeft' "$OUT/phone-landscape-left.log" || after phone-landscape-left "the scene turning left" 'scene now landscapeLeft' true
+  mark upright phone-landscape-left; shot phone-landscape-left-upright
+  finish; turn portrait; sleep 2
+  echo "-- 9. 180° (upside down) held on Face ID iPhone"
+  open_book phone-upside-down portraitUpsideDown
+  grep -aq 'reader laid out as upsideDown turned 180°' "$OUT/phone-upside-down.log" || after phone-upside-down "reader turning 180°" 'reader laid out as upsideDown turned 180°' true
+  mark upright phone-upside-down; shot phone-upside-down-upright
+  turn ll; posed landscapeLeft; mark ll phone-upside-down; shot phone-upside-down-ll
+  finish; turn portrait
   release_sim
 fi
 
@@ -300,10 +324,50 @@ class Shot:
                 p = px(x, y); counts[p] = counts.get(p, 0) + 1
         paper = max(counts, key=counts.get)
         ink = [[max(abs(a - b) for a, b in zip(px(x, y), paper)) > 60 for x in range(w)] for y in range(h)]
+        self.w, self.h, self.ink = w, h, ink
         rows = [sum(r) for r in ink]
         cols = [sum(ink[y][x] for y in range(h)) for x in range(w)]
         self.row_bands = self.bands(rows, w)
         self.col_bands = self.bands(cols, h)
+
+    def row_band_spans(self):
+        """Return (top_band_ink, bottom_band_ink): ink count in the topmost vs bottommost row band."""
+        w, h = self.w, self.h
+        rows = [sum(r) for r in self.ink]
+        bands = []
+        start = None
+        for y, v in enumerate(rows):
+            hit = v > w * 0.005
+            if hit and start is None:
+                start = y
+            elif not hit and start is not None:
+                bands.append((start, y, sum(rows[start:y])))
+                start = None
+        if start is not None:
+            bands.append((start, h, sum(rows[start:h])))
+        # Drop any 1-2 px border artifacts; running head and folio are the first and last real bands.
+        bands = [b for b in bands if b[1] - b[0] >= 3]
+        return (bands[0][2], bands[-1][2]) if len(bands) >= 2 else (0, 0)
+
+    def ink_overlap(self, other, flip180=False):
+        """Fraction of ink pixels shared with `other` (with 1 px tolerance, optionally rotated 180°),
+        restricted to the inner 80% so status-bar / home-indicator chrome doesn't skew it."""
+        if (self.w, self.h) != (other.w, other.h):
+            return 0.0
+        w, h = self.w, self.h
+        x0, x1, y0, y1 = int(w * 0.05), int(w * 0.95), int(h * 0.10), int(h * 0.90)
+        a, b = self.ink, other.ink
+        total = hits = 0
+        for y in range(y0, y1, 2):
+            for x in range(x0, x1, 2):
+                if not a[y][x]:
+                    continue
+                total += 1
+                ox, oy = (w - 1 - x, h - 1 - y) if flip180 else (x, y)
+                if any(0 <= oy + dy < h and 0 <= ox + dx < w and b[oy + dy][ox + dx]
+                       for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
+                    hits += 1
+        return hits / total if total else 0.0
 
     @staticmethod
     def bands(profile, across):
@@ -387,18 +451,37 @@ if duo:
     s = Shot("duo-cover-upright"); expect_size(s, (2034, 1398)); expect_text(s, "across")
     print("4 ok: Landscape held on the cover display turns the scene")
 
-    # 5. live
-    before, after = upto("duo-live", "before"), upto("duo-live", "after")
-    if not any("launch argument switches the orientation to landscape" in l for l in after):
-        fail("5: the switch never happened")
-    if turns(before) != 0 or turns(after) not in (90, 270):
-        fail(f"5: the reader should turn while open ({turns(before)}° → {turns(after)}°)")
-    got = layout(after, "duo-live")
-    if got["size"] != (669, 951) or len(got["pages"]) != 1:
-        fail(f"5: after the switch the reader isn't the tall page: {got['line']}")
-    b, a = Shot("duo-live-before"), Shot("duo-live-after")
-    expect_text(b, "across"); expect_text(a, "down")
-    print("5 ok: switching while open turns the reader")
+    # 5. live 4-step clockwise cycle (0° → 90° → 180° → 270° → 0°)
+    before = upto("duo-live", "before")
+    r90 = upto("duo-live", "r90")
+    r180 = upto("duo-live", "r180")
+    r270 = upto("duo-live", "r270")
+    r0 = upto("duo-live", "r0")
+    if turns(before) != 0 or turns(r90) != 90 or turns(r180) != 180 or turns(r270) != 270 or turns(r0) != 0:
+        fail(f"5: expected 0° → 90° → 180° → 270° → 0°, got {turns(before)}° → {turns(r90)}° → {turns(r180)}° → {turns(r270)}° → {turns(r0)}°")
+    for label, lines, size, n_pages in (("r90", r90, (669, 951), 1), ("r180", r180, (951, 669), 2),
+                                        ("r270", r270, (669, 951), 1), ("r0", r0, (951, 669), 2)):
+        got = layout(lines, "duo-live")
+        if got["size"] != size or len(got["pages"]) != n_pages:
+            fail(f"5 ({label}): expected {size} with {n_pages} page(s): {got['line']}")
+    s_before, s_90, s_180, s_270, s_0 = (Shot("duo-live-before"), Shot("duo-live-90"), Shot("duo-live-180"),
+                                         Shot("duo-live-270"), Shot("duo-live-0"))
+    expect_text(s_before, "across"); expect_text(s_90, "down"); expect_text(s_180, "across")
+    expect_text(s_270, "down"); expect_text(s_0, "across")
+    # In upright 0°, the running head (wide) is at the top and the folio (tiny number) is at the
+    # bottom; at 180°, the folio is at the top and the running head is at the bottom.
+    top_0, bot_0 = s_before.row_band_spans()
+    top_180, bot_180 = s_180.row_band_spans()
+    if not (top_0 > bot_0 * 1.5 and bot_180 > top_180 * 1.5):
+        fail(f"5: 180° shot didn't invert head/folio bands (0° top={top_0} bot={bot_0}; 180° top={top_180} bot={bot_180})")
+    same_90_270 = s_90.ink_overlap(s_270, flip180=False)
+    flip_90_270 = s_90.ink_overlap(s_270, flip180=True)
+    if flip_90_270 < 0.70 or flip_90_270 <= same_90_270 + 0.15:
+        fail(f"5: 270° shot isn't a 180° flip of 90° (flipped overlap={flip_90_270:.2f}, unflipped={same_90_270:.2f})")
+    back_0 = s_before.ink_overlap(s_0, flip180=False)
+    if back_0 < 0.85:
+        fail(f"5: 4th tap didn't return to upright (overlap={back_0:.2f})")
+    print(f"5 ok: 4 clockwise taps step 0° → 90° → 180° (head/folio inverted: {top_0}/{bot_0} → {top_180}/{bot_180}) → 270° (flip={flip_90_270:.2f}) → 0° ({back_0:.2f})")
 
 if phone:
     up, side = upto("phone-device", "upright"), upto("phone-device", "sideways")
@@ -422,8 +505,28 @@ if phone:
     got = layout(lines, "phone-landscape")
     s = Shot("phone-landscape-upright")
     if s.size != b.size or got["size"][0] <= got["size"][1] or turns(lines) != 0:
-        fail(f"8: Landscape held didn't turn the scene: {s.describe()}, {got['line']}, turned {turns(lines)}°")
+        fail(f"8 (90° CW): landscapeRight didn't turn the scene: {s.describe()}, {got['line']}, turned {turns(lines)}°")
     expect_text(s, "across")
-    print(f"8 ok: Landscape held turns the phone's scene ({got['size']})")
+    lines_l = upto("phone-landscape-left", "upright")
+    got_l = layout(lines_l, "phone-landscape-left")
+    s_l = Shot("phone-landscape-left-upright")
+    if s_l.size != b.size or got_l["size"][0] <= got_l["size"][1] or turns(lines_l) != 0:
+        fail(f"8 (270° CW): landscapeLeft didn't turn the scene: {s_l.describe()}, {got_l['line']}, turned {turns(lines_l)}°")
+    expect_text(s_l, "across")
+    print(f"8 ok: 90° CW and 270° CW both turn the phone's scene ({got['size']})")
+
+    ref_up = Shot("phone-portrait-upright")
+    top_p, bot_p = ref_up.row_band_spans()
+    for side in ("upright", "ll"):
+        lines_u = upto("phone-upside-down", side)
+        got_u = layout(lines_u, "phone-upside-down")
+        s_u = Shot(f"phone-upside-down-{side}")
+        if s_u.size != a.size or got_u["size"] != ref["size"] or turns(lines_u) != 180:
+            fail(f"9 ({side}): portraitUpsideDown didn't hold 180°: {s_u.describe()}, {got_u['line']}, turned {turns(lines_u)}°")
+        expect_text(s_u, "across")
+        top_u, bot_u = s_u.row_band_spans()
+        if not (top_p > bot_p * 1.5 and bot_u > top_u * 1.5):
+            fail(f"9 ({side}): 180° shot didn't invert head/folio bands (0° top={top_p} bot={bot_p}; 180° top={top_u} bot={bot_u})")
+    print(f"9 ok: 180° (upside down) holds on the Face ID iPhone (head/folio inverted: {top_p}/{bot_p} → {top_u}/{bot_u}) and stays flipped sideways")
 print("ORIENTATION CHECK OK")
 PY
