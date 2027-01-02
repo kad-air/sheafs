@@ -95,22 +95,36 @@ struct OrientationTests {
 
     // MARK: The scene's mask
 
-    /// Each fixed orientation maps to its exact interface orientation (shifted by a quarter turn on
-    /// a fold display). Upside down on a non-fold display includes `.portrait` in the mask so a Face
-    /// ID iPhone holds portrait safely and lets `HeldOrientation` flip the reader 180°.
-    @Test func theMaskLocksToEachExactOrientation() {
-        #expect(OrientationLock.mask(for: .device, fold: false) == .all)
-        #expect(OrientationLock.mask(for: .device, fold: true) == .all)
+    /// Follow Device lets the scene rotate freely (`.all`). Any fixed orientation anchors the scene
+    /// to whatever orientation it ALREADY stands in (`anchor`) so UIKit never fights the reader's
+    /// clockwise rotation with a competing scene spin; `.portraitUpsideDown` on a non-fold display
+    /// still includes `.portrait` so a Face ID iPhone never gets an empty mask.
+    @Test func theMaskAnchorsTheSceneInPlace() {
+        #expect(OrientationLock.mask(for: .device, fold: false, anchor: .portrait) == .all)
+        #expect(OrientationLock.mask(for: .device, fold: true, anchor: .landscapeLeft) == .all)
 
-        #expect(OrientationLock.mask(for: .portrait, fold: false) == .portrait)
-        #expect(OrientationLock.mask(for: .landscapeRight, fold: false) == .landscapeRight)
-        #expect(OrientationLock.mask(for: .portraitUpsideDown, fold: false) == [.portrait, .portraitUpsideDown])
-        #expect(OrientationLock.mask(for: .landscapeLeft, fold: false) == .landscapeLeft)
+        for choice in ReaderOrientation.fixed {
+            #expect(OrientationLock.mask(for: choice, fold: false, anchor: .portrait) == .portrait)
+            #expect(OrientationLock.mask(for: choice, fold: false, anchor: .landscapeRight) == .landscapeRight)
+            #expect(OrientationLock.mask(for: choice, fold: false, anchor: .landscapeLeft) == .landscapeLeft)
+            #expect(OrientationLock.mask(for: choice, fold: false, anchor: .portraitUpsideDown) == [.portrait, .portraitUpsideDown])
+            #expect(OrientationLock.mask(for: choice, fold: false, anchor: .unknown) == .portrait)
+            #expect(OrientationLock.mask(for: choice, fold: true, anchor: .landscapeLeft) == .landscapeLeft)
+            #expect(OrientationLock.mask(for: choice, fold: true, anchor: .portrait) == .portrait)
+            #expect(OrientationLock.mask(for: choice, fold: true, anchor: .unknown) == .landscapeLeft)
+        }
+    }
 
-        #expect(OrientationLock.mask(for: .portrait, fold: true) == .landscapeLeft)
-        #expect(OrientationLock.mask(for: .landscapeRight, fold: true) == .portrait)
-        #expect(OrientationLock.mask(for: .portraitUpsideDown, fold: true) == .landscapeRight)
-        #expect(OrientationLock.mask(for: .landscapeLeft, fold: true) == .portraitUpsideDown)
+    /// Every clockwise quarter turn (`0→1→2→3→0`) animates `+90°` clockwise (never unwinding `-270°`
+    /// backwards on `3→0`), while returning to upright takes the shortest path.
+    @Test func rotationDeltaAlwaysSpinsClockwiseAcrossTheWrap() {
+        #expect(HeldOrientation.rotationDelta(from: 0, to: 1) == 90)
+        #expect(HeldOrientation.rotationDelta(from: 1, to: 2) == 90)
+        #expect(HeldOrientation.rotationDelta(from: 2, to: 3) == 90)
+        #expect(HeldOrientation.rotationDelta(from: 3, to: 0) == 90)
+        #expect(HeldOrientation.rotationDelta(from: 1, to: 0) == -90)
+        #expect(HeldOrientation.rotationDelta(from: 2, to: 0) == 180)
+        #expect(HeldOrientation.rotationDelta(from: 0, to: 0) == 0)
     }
 
     /// `target` returns the exact wanted interface orientation unless the scene already stands there.

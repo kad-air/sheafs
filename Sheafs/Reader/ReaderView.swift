@@ -189,7 +189,7 @@ struct ReaderView: View {
                     showAppearance = true
                 }, onClose: {
                     withAnimation(.snappy) { showQuickAppearance = false }
-                }, onRotate: rotateClockwise, startsOnMargins: appearanceOnMargins)
+                }, onRotate: rotateClockwise, onLockCurrent: lockCurrentOrientation, startsOnMargins: appearanceOnMargins)
                 .environment(\.spreadFoldGap, spreadFoldGap)
                 .frame(maxWidth: quickPanelWidth ?? .infinity)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
