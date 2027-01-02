@@ -104,12 +104,13 @@ scripts/check-orientation         # end to end, the Duo simulator THEN an iPhone
                                   #   setting (Follow Device + tap-to-rotate 90° CW through 0°/90°/180°/270°).
                                   #   Duo: Follow Device turns (control); Upright held sideways both ways = the
                                   #   upright spread turned (same pages, `[folio]`, the system's own spread fold),
-                                  #   90° CW held upright = the tall page turned, the cover's SCENE turns, and
-                                  #   `-SheafsRotate 4` steps live 0° → 90° → 180° → 270° → 0° (verified by
-                                  #   head/folio inversion and 180° pixel-flip overlap). iPhone: Upright held
-                                  #   stays portrait, 90° CW and 270° CW turn the scene, 180° holds portrait and
-                                  #   flips the reader 180° (stays flipped sideways). Text across vs down is read
-                                  #   off ink row/column bands (OUT=/tmp/sheafs-orientation); NO_BUILD=1
+                                  #   90° CW held upright = the tall page turned, the cover stays anchored and
+                                  #   turns the reader 90° CW (with Quick Appearance open), and `-SheafsRotate 4`
+                                  #   steps live 0° → 90° → 180° → 270° → 0° (verified by head/folio inversion
+                                  #   and 180° pixel-flip overlap). iPhone: Upright held stays portrait, live
+                                  #   `-SheafsRotate 4` steps 0° → 90° → 180° → 270° → 0° with ZERO UIKit scene
+                                  #   spins, and 180° stays flipped sideways. Text across vs down is read off ink
+                                  #   row/column bands (OUT=/tmp/sheafs-orientation); NO_BUILD=1
 scripts/check-volume-device       # on the PHONE (unlocked; DEVICE=<udid>, BOOK=<title>, APP=<built .app> or
                                   #   ASC_KEY_* to build): probes the volume one step at a time like presses
                                   #   and asserts each read, turned the right way (landed location) and was
@@ -611,33 +612,33 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     Device (default; settings from before have no key and get it, `"landscape"` migrates to
     `landscapeRight`, unknown values follow the device), or any of the four exact clockwise quarter
     turns: `portrait` (0°), `landscapeRight` (90° CW), `portraitUpsideDown` (180°), `landscapeLeft`
-    (270° CW); the quick panel's `rotate.right` button — pinned to the trailing edge so repeated taps
-    never chase it, with an `Auto` pill sliding in to its left while held — and the detailed sheet's
-    Orientation section: Follow Device toggle + Rotate 90° Clockwise button, also in Settings). Only
-    while a book is open (`HeldOrientationView` wraps the reader's full-screen cover in `RootView`):
-    the library, catalogs and Settings are lists that suit any orientation, and where the system won't
-    hold the scene only the reader can turn itself. Each fixed choice names the orientation on the
-    HARDWARE: on the Duo's inner display 0° is the spread (interface landscape-left), 90° CW is one
-    tall page (interface portrait), 180° is the upside-down spread (interface landscape-right) and
-    270° CW is the upside-down tall page (interface portrait-upside-down), so one choice keeps the
-    text facing the same way through a fold. Two layers: (1) the SCENE: `SceneDelegate` (given to
-    SwiftUI's scene by `AppDelegate`, `@UIApplicationDelegateAdaptor`) answers the choice's exact
-    mask and every controller is told to re-read it; iPhone and the Duo's COVER display turn into it
-    and hold (bars, sheets, keyboard too). For `portraitUpsideDown` on a non-fold display the mask is
-    `[.portrait, .portraitUpsideDown]` so a Face ID iPhone (which refuses upside down) holds portrait
-    safely and lets layer 2 turn the reader 180° immediately (never an empty mask intersection).
-    🔴 iPadOS 27 full screen and the Duo's INNER display (simulators) IGNORE the mask and turn with
-    the device; `requestGeometryUpdate` is refused there ("windowing mode") and races the mask on
-    iPhone/cover (refused, then the scene turns anyway), so it isn't used;
-    `prefersInterfaceOrientationLocked` is never asked anywhere. (2) the READER: where the scene
-    stands outside the choice anyway (it turned outside the mask, is already in the mask without
-    matching the target, or didn't turn in 0.5 s: `OrientationLock.declined`, per display kind, kept
-    across taps so repeated rotations are instant), `HeldOrientation.resolve` lays the reader out for
-    that exact interface orientation at the window's size with its sides swapped by odd turns, and
-    `HeldOrientationView` draws it `turns` quarter turns clockwise (`rotationEffect`), with the fold
-    turned into its coordinates (`rect(fromWindow:)`: exactly where the system reports it in that
-    orientation) through the `heldOrientation` environment value, which `ReaderView` prefers to its
-    own `WindowRegions`/`InterfaceOrientationReader` (also the image viewer's page frame, which the
+    (270° CW); the quick panel's own bottom orientation row — `Auto-Rotate` chip + `Rotate` button
+    with angle badge, so neither button nor `Hyphenate` ever truncates on the 382 pt Duo cover
+    display and neither moves across taps, with stray panel taps absorbed behind the buttons — and
+    the detailed sheet's Orientation section: Follow Device toggle + Rotate 90° Clockwise button,
+    also in Settings). Only while a book is open (`HeldOrientationView` wraps the reader's
+    full-screen cover in `RootView`): the library, catalogs and Settings are lists that suit any
+    orientation. Each fixed choice names the orientation on the HARDWARE: on the Duo's inner display
+    0° is the spread (interface landscape-left), 90° CW is one tall page (interface portrait), 180°
+    is the upside-down spread (interface landscape-right) and 270° CW is the upside-down tall page
+    (interface portrait-upside-down), so one choice keeps the text facing the same way through a
+    fold. Two layers: (1) the SCENE: `SceneDelegate` (given to SwiftUI's scene by `AppDelegate`,
+    `@UIApplicationDelegateAdaptor`) answers `.all` while following the device, and while held
+    anchors the scene to whichever orientation it ALREADY stood in (`sceneAnchor`, re-anchored when
+    folding/unfolding onto the other display) so UIKit never spins the scene while tapping Rotate or
+    tilting the phone. 🔴 Asking UIKit to rotate the scene across all four orientations caused
+    double-spins and counter-clockwise reversals on Face ID iPhones and the Duo's cover display
+    because iOS refuses `.portraitUpsideDown`. iPadOS 27 full screen and the Duo's INNER display
+    ignore the mask anyway, and layer 2 compensates seamlessly whenever the scene rotates underneath.
+    (2) the READER: whenever the scene stands outside the chosen orientation, `HeldOrientation.resolve`
+    lays the reader out for that exact interface orientation at the window's size with its sides
+    swapped by odd turns, and `HeldOrientationView` rotates it smoothly clockwise in one turn
+    (`visualDegrees` increments monotonically `+90°` via `HeldOrientation.rotationDelta`, animated
+    with `.snappy(duration: 0.28)` on user taps and snapped without double-animation when the scene
+    rotates underneath), with the page background behind it and the fold turned into its coordinates
+    (`rect(fromWindow:)`: exactly where the system reports it in that orientation) through the
+    `heldOrientation` environment value, which `ReaderView` prefers to its own
+    `WindowRegions`/`InterfaceOrientationReader` (also the image viewer's page frame, which the
     pager reports in the window). 🔴 Its safe area on Duo displays is the window's BOTTOM inset only
     (the home indicator), on the edge it lands on and at the reader's own bottom (inside the turned
     frame UIKit sums the window's insets unturned, and turning all of them brought in the system's
@@ -646,8 +647,9 @@ regions (see Duo behaviour below), so check layout changes on the phone.
     sheets, menus and keyboard stay the system's and follow the scene; Ask's keyboard over a turned
     reader is not handled. An iPad window that doesn't fill the screen follows the device. 🔴 The
     SAME views whether turned or not (only modifier values change), or turning would reset the reader.
-    `OrientationTests` (all four clockwise steps, legacy migration, masks, turned fold, pages,
-    Dynamic Island clearance and all four cover camera orientations), `scripts/check-orientation`.
+    `OrientationTests` (all four clockwise steps, legacy migration, scene anchor masks, monotonic
+    `rotationDelta`, turned fold, pages, Dynamic Island clearance and all four cover camera
+    orientations), `scripts/check-orientation`.
   - `Reader/Ask/` — Ask About the Book (setting `askEnabled`, off by default; Settings → Ask About
     the Book): questions on plot and characters answered by Apple's on-device model (Foundation
     Models, Apple Intelligence devices only; `AskEngine.availability`) from the text up to the END

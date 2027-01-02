@@ -8,17 +8,20 @@ struct QuickAppearanceView: View {
     var onMore: () -> Void
     var onClose: () -> Void
     var onRotate: () -> Void
+    var onLockCurrent: () -> ReaderOrientation
     @Environment(ReaderSettings.self) private var settings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.spreadFoldGap) private var spreadFoldGap
     @State private var showFonts = false
     @State private var showsMargins: Bool
 
-    init(onMore: @escaping () -> Void, onClose: @escaping () -> Void, onRotate: @escaping () -> Void,
+    init(onMore: @escaping () -> Void, onClose: @escaping () -> Void,
+         onRotate: @escaping () -> Void, onLockCurrent: @escaping () -> ReaderOrientation,
          startsOnMargins: Bool = false) {
         self.onMore = onMore
         self.onClose = onClose
         self.onRotate = onRotate
+        self.onLockCurrent = onLockCurrent
         _showsMargins = State(initialValue: startsOnMargins)
     }
 
@@ -56,6 +59,8 @@ struct QuickAppearanceView: View {
         .font(.subheadline)
         .padding(12)
         .frame(maxWidth: 420)
+        // Absorb taps on gaps/padding inside the panel (behind its buttons) so they never fall through to ReaderPager.
+        .background { Color.clear.contentShape(.rect(cornerRadius: 26)).onTapGesture {} }
         .glassEffect(in: .rect(cornerRadius: 26))
         .padding(.horizontal, 10)
         .padding(.bottom, 6)
@@ -98,37 +103,25 @@ struct QuickAppearanceView: View {
             Chip(title: "Indent", systemImage: "increase.indent", isOn: Binding(
                 get: { settings.paragraphStyle == .indented },
                 set: { settings.paragraphStyle = $0 ? .indented : .spaced }))
-            orientationControls
         }
+        orientationRow
     }
 
-    /// Tap-to-rotate clockwise (like Photos), holding the reader at each 90° step; while held, an
-    /// Auto button sits to its left to return to Follow Device while the rotate button stays pinned
-    /// at the trailing edge so repeated taps never chase it.
-    private var orientationControls: some View {
+    /// Own row so neither Auto-Rotate/Rotate nor Hyphenate ever truncates on narrow displays
+    /// (such as the Duo outer cover's 382 pt content area), and neither button moves across taps.
+    private var orientationRow: some View {
         let held = settings.orientation != .device
-        return HStack(spacing: 6) {
-            if held {
-                Button {
-                    settings.orientation = .device
-                } label: {
-                    Text("Auto")
-                        .font(.footnote.weight(.medium))
-                        .lineLimit(1)
-                        .padding(.horizontal, 10)
-                        .frame(height: 40)
-                        .foregroundStyle(.primary)
-                        .background(.fill.tertiary, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Follow Device Orientation")
-                .transition(.scale(scale: 0.85).combined(with: .opacity))
-            }
+        return HStack(spacing: 8) {
+            Chip(title: "Auto-Rotate", systemImage: "rectangle.portrait.rotate", isOn: Binding(
+                get: { !held },
+                set: { auto in settings.orientation = auto ? .device : onLockCurrent() }))
             Button(action: onRotate) {
-                Image(systemName: "rotate.right")
-                    .font(.footnote.weight(.medium))
-                    .frame(width: 44, height: 40)
+                Label(held ? "Rotate · \(settings.orientation.shortTitle)" : "Rotate", systemImage: "rotate.right")
+                    .font(.footnote.weight(.medium).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, minHeight: 40)
                     .foregroundStyle(held ? Color.white : .primary)
                     .background(held ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: Capsule())
                     .contentShape(Capsule())
